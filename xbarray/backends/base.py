@@ -4,6 +4,16 @@ from array_api_typing.typing_extra import *
 
 if TYPE_CHECKING:
     import numpy as np
+else:
+    class _NumpyAnnotations:
+        @property
+        def ndarray(self):
+            from numpy import ndarray
+            return ndarray
+
+    # typing.get_type_hints evaluates the two "np.ndarray" annotations here.
+    # Resolve the real type without making a plain XBArray import load NumPy.
+    np = _NumpyAnnotations()
 
 ArrayAPISetIndex = SetIndex
 ArrayAPIGetIndex = GetIndex
