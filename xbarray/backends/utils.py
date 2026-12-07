@@ -23,8 +23,9 @@ _BACKENDS = {
     "numpy": ("numpy", "ndarray", "NumpyComputeBackend"),
     "jax": ("jax", "Array", "JaxComputeBackend"),
 }
-_BACKEND_BY_TYPE = {}
-_IMPORT_ERRORS = {}
+# Bound strong references to user-defined array subclasses.
+_MAX_CACHED_TYPES = 32
+_BACKEND_BY_TYPE: dict[type, ComputeBackend] = {}
 _LEGACY_NAMES = {
     "torch": "pytorch",
     "PyTorchComputeBackend": "pytorch",
@@ -36,29 +37,46 @@ _LEGACY_NAMES = {
 
 
 def _load_backend(name):
-    if name not in _IMPORT_ERRORS:
-        try:
-            # Static imports also work inside torch.compile, and wait for the
-            # import lock if another thread is still initializing the backend.
-            if name == "pytorch":
-                import xbarray.backends.pytorch as module
-            elif name == "numpy":
-                import xbarray.backends.numpy as module
-            else:
-                assert name == "jax"
-                import xbarray.backends.jax as module
-            return module
-        except Exception as exc:
-            _IMPORT_ERRORS.setdefault(name, exc.with_traceback(None))
-    raise ImportError(f"Cannot load the {name} backend") from _IMPORT_ERRORS[name]
+    try:
+        # Static imports also work inside torch.compile, and wait for the
+        # import lock if another thread is still initializing the backend.
+        if name == "pytorch":
+            import xbarray.backends.pytorch as module
+        elif name == "numpy":
+            import xbarray.backends.numpy as module
+        else:
+            assert name == "jax"
+            import xbarray.backends.jax as module
+        return module
+    except Exception as exc:
+        # A temporarily absent or broken dependency must not poison later loads.
+        raise ImportError(f"Cannot load the {name} backend") from exc
 
 
 def get_backend_from_tensor(tensor : BArrayType) -> ComputeBackend[BArrayType, BDeviceType, BDtypeType, BRNGType]:
+    # Don't let Dynamo guard a compiled graph on the eager cache's keys.
+    # Checking for Dynamo first is cheap and never imports PyTorch.
+    if "torch._dynamo" in sys.modules:
+        try:
+            compiling = sys.modules["torch.compiler"].is_dynamo_compiling()
+        except (KeyError, AttributeError):  # Older PyTorch versions.
+            compiler = sys.modules.get("torch.compiler") or sys.modules.get("torch._dynamo")
+            is_compiling = getattr(compiler, "is_compiling", None)
+            compiling = is_compiling is not None and is_compiling()
+        if compiling:
+            return _find_backend(tensor)
+
     tensor_type = type(tensor)
-    backend = _BACKEND_BY_TYPE.get(tensor_type)
+    try:
+        backend = _BACKEND_BY_TYPE.get(tensor_type)
+    except TypeError:  # The type's metaclass may make it unhashable.
+        return _find_backend(tensor)
     if backend is not None:
         return backend
+    return _find_backend(tensor, cache_type=tensor_type)
 
+
+def _find_backend(tensor, *, cache_type=None):
     error = None
     for name, (framework, array_type, backend_class) in _BACKENDS.items():
         cls = getattr(sys.modules.get(framework), array_type, None)
@@ -70,8 +88,13 @@ def get_backend_from_tensor(tensor : BArrayType) -> ComputeBackend[BArrayType, B
                 continue
             # Don't cache proxy objects which only impersonate the array type
             # via an instance-specific __class__ attribute.
-            if issubclass(tensor_type, cls):
-                _BACKEND_BY_TYPE[tensor_type] = backend
+            if cache_type is not None and issubclass(cache_type, cls):
+                if len(_BACKEND_BY_TYPE) >= _MAX_CACHED_TYPES:
+                    _BACKEND_BY_TYPE.clear()
+                try:
+                    _BACKEND_BY_TYPE[cache_type] = backend
+                except TypeError:
+                    pass
             return backend
     raise ValueError(f"Unsupported tensor type: {type(tensor)}") from error
 

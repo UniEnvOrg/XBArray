@@ -94,8 +94,9 @@ print(backend)  # pytorch
 
 Importing `xbarray` or using its NumPy backend does not import PyTorch or JAX.
 `get_backend_from_tensor` checks only frameworks that are already loaded and
-imports the XBArray backend for the matching array. An error loading that backend
-makes it unavailable.
+imports the XBArray backend for the matching array. If that import fails, the
+lookup raises `ValueError` with the import error as its cause. Later lookups can
+retry the import.
 
 !!! note "Older import paths"
     `xbarray.numpy`, `xbarray.pytorch` and `xbarray.jax` re-export the backend
