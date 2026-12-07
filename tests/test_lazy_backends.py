@@ -228,6 +228,11 @@ def test_lazy_backend_recovers_from_mock_patches():
             assert xbarray.backends.numpy is sentinel
             backend = sys.modules["xbarray.backends.numpy"].NumpyComputeBackend
 
+        # Exercise the missing parent attribute even if a Python version's
+        # mock restores it directly. The existing module needs no loader call.
+        if "numpy" in vars(xbarray.backends):
+            del xbarray.backends.numpy
+        with patch.object(xbarray.backends.utils, "_load_backend", side_effect=AssertionError("unexpected load")):
+            assert xbarray.numpy.NumpyComputeBackend is backend
         assert xbarray.get_backend_from_tensor(np.ones(1)) is backend
-        assert xbarray.numpy.NumpyComputeBackend is backend
     """)
