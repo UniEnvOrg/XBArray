@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+- Load compute backends on demand. Importing `xbarray` or using the NumPy backend no longer imports PyTorch or JAX. `get_backend_from_tensor` only loads the backend for the provided array.
+
 ## 1.0.0 (2026-11-23)
 
 First stable release.
