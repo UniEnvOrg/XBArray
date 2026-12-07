@@ -1,7 +1,19 @@
-from typing import Optional, Generic, TypeVar, Dict, Union, Any, Sequence, SupportsFloat, Tuple, Type, Callable, Mapping, Protocol, Literal
+from typing import Optional, Generic, TypeVar, Dict, Union, Any, Sequence, SupportsFloat, Tuple, Type, Callable, Mapping, Protocol, Literal, TYPE_CHECKING
 import abc
 from array_api_typing.typing_extra import *
-import numpy as np
+
+if TYPE_CHECKING:
+    import numpy as np
+else:
+    class _NumpyAnnotations:
+        @property
+        def ndarray(self):
+            from numpy import ndarray
+            return ndarray
+
+    # typing.get_type_hints evaluates the two "np.ndarray" annotations here.
+    # Resolve the real type without making a plain XBArray import load NumPy.
+    np = _NumpyAnnotations()
 
 ArrayAPISetIndex = SetIndex
 ArrayAPIGetIndex = GetIndex
@@ -144,7 +156,7 @@ class ComputeBackend(ArrayAPINamespace[BArrayType, BDeviceType, BDtypeType], Pro
     @abc.abstractmethod
     def from_numpy(
         self, 
-        data : np.ndarray, 
+        data : "np.ndarray",
         /,
         *,
         dtype : Optional[BDtypeType] = None, 
@@ -169,7 +181,7 @@ class ComputeBackend(ArrayAPINamespace[BArrayType, BDeviceType, BDtypeType], Pro
     def to_numpy(
         self, 
         data : BArrayType
-    ) -> np.ndarray:
+    ) -> "np.ndarray":
         raise NotImplementedError
 
     @abc.abstractmethod
