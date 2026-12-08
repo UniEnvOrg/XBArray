@@ -23,20 +23,21 @@ def _dtype(torch, arg):
     return arg.dtype if isinstance(arg, torch.Tensor) else arg
 
 
-def _unsigned_spec_override(torch, a, b):
-    # Compat delegates these pairs to torch, whose non-uint8 unsigned dtypes
-    # either don't promote or promote incorrectly with a dimensioned array.
+def _standard_result_dtype(torch, a, b):
     unsigned = (torch.uint8, torch.uint16, torch.uint32, torch.uint64)
     signed = (torch.int8, torch.int16, torch.int32, torch.int64)
-    if b in unsigned[1:]:
+    real = (torch.float32, torch.float64)
+    complex_ = (torch.complex64, torch.complex128)
+    for family in (signed, unsigned, real, complex_, (torch.bool,)):
+        if a in family and b in family:
+            return family[max(family.index(a), family.index(b))]
+    if a in signed or a in complex_:
         a, b = b, a
-    if a not in unsigned[1:]:
-        return None
-    if b in unsigned:
-        return max((a, b), key=lambda dtype: torch.iinfo(dtype).bits)
-    if b in signed and a != torch.uint64:
+    if a in unsigned[:-1] and b in signed:
         needed = max(torch.iinfo(a).bits + 1, torch.iinfo(b).bits)
         return next(dtype for dtype in signed if torch.iinfo(dtype).bits >= needed)
+    if a in real and b in complex_:
+        return complex_[max(real.index(a), complex_.index(b))]
     return None
 
 
@@ -50,10 +51,12 @@ def test_dtype_pairs(torch_and_xp):
                            for dtype in dtypes for shape in ((), (0,)))]
     for a, b in product(operands, repeat=2):
         da, db = _dtype(torch, a), _dtype(torch, b)
-        expected = _unsigned_spec_override(torch, da, db) or _outcome(compat.result_type, a, b)
-        assert _outcome(xp.result_type, a, b) == expected, (a, b)
+        standard = _standard_result_dtype(torch, da, db)
+        expected = standard if standard is not None else _outcome(compat.result_type, a, b)
+        assert _outcome(xp.result_type, a, b) == expected, (da, db)
         if isinstance(b, torch.dtype):
-            assert xp.can_cast(a, b) == compat.can_cast(a, b), (a, b)
+            cast = standard == b if standard is not None else compat.can_cast(a, b)
+            assert xp.can_cast(a, b) == cast, (da, db)
 
 
 @pytest.mark.filterwarnings("ignore:ComplexHalf support is experimental")

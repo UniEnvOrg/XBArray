@@ -51,7 +51,7 @@ def _native_promotion():
 
 _DTYPES, _NATIVE_PROMOTION = _native_promotion()
 _CAN_CAST = {(a, b): torch.can_cast(a, b) for a in _DTYPES for b in _DTYPES}
-_CAN_CAST.update({(a, dtype): True for (a, _), dtype in _STANDARD_PROMOTION.items()})
+_CAN_CAST.update({(a, b): dtype == b for (a, b), dtype in _STANDARD_PROMOTION.items()})
 
 # Wrapped Python complex literals use the current default float precision
 # (complex64 for a bfloat16 default). A bfloat16 tensor instead uses its own

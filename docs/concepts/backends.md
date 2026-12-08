@@ -41,6 +41,13 @@ The 1.1.0 call forms still work: `expand_dims(x)` inserts axis 0,
 `searchsorted` accepts batched arrays, `isin` accepts `kind=` and `xp=`,
 and `broadcast_shapes` accepts `None` for unknown dimensions.
 
+On the PyTorch backend, `result_type` and `can_cast` follow the standard
+promotion table for defined dtype pairs. This includes mixed unsigned widths
+and supported signed/unsigned pairs: `result_type(uint16, uint32)` is `uint32`,
+and `result_type(uint16, int16)` is `int32`. `can_cast` is true only if promotion
+yields the destination dtype for those pairs, so `can_cast(float64, float32)`
+is false. Dtype queries do not enable missing PyTorch arithmetic kernels.
+
 **Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
 for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
 promotions for those types (which combinations fail depends on the device).
