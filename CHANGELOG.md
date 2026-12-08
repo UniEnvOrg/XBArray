@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Standard Array API names take precedence over array-api-extra helpers. Positional `expand_dims(x, axis)` (including tuple axes) and `searchsorted(x, scalar)` now work on NumPy, PyTorch and JAX.
+
 ## 1.1.0 (2026-12-08)
 
 - Load compute backends on demand. Importing `xbarray` does not import NumPy, PyTorch or JAX. Using NumPy does not import the other two frameworks, and `get_backend_from_tensor` loads only the backend for the provided array.

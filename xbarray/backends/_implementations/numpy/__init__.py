@@ -5,21 +5,15 @@ from array_api_compat.common._helpers import *
 simplified_name = "numpy"
 
 from array_api_compat import numpy as compat_module
-# Import and bind all functions from array_api_extra before exposing them
-import array_api_extra
-from functools import partial
-for api_name in dir(array_api_extra):
-    if api_name.startswith('_') or api_name in ['testing']:
-        continue
+# Keep the previously visible extra module and partial constructor available.
+from .._array_api import API_VERSION as _API_VERSION, bind_extras as _bind_extras, check_complete as _check_complete
+from .._array_api import array_api_extra, partial
 
-    if api_name in ['at', 'broadcast_shapes']:
-        globals()[api_name] = getattr(array_api_extra, api_name)
-    else:
-        globals()[api_name] = partial(
-            getattr(array_api_extra, api_name),
-            xp=compat_module
-        )
+_bind_extras(globals(), compat_module)
 
 from ._typing import *
 from ._extra import *
 __import__(__package__ + ".random")
+
+if __array_api_version__ >= _API_VERSION:
+    _check_complete(globals())

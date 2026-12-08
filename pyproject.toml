@@ -7,7 +7,7 @@ license = "Apache-2.0"
 requires-python = ">= 3.10"
 dependencies = [
     "typing_extensions>=4.5",
-    "array_api_compat",
+    "array_api_compat>=1.16",
     "array_api_extra",
     "numpy",
 ]

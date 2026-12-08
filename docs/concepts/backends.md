@@ -34,9 +34,11 @@ array creation (`zeros`, `arange`, `asarray`, ...), element-wise math, `matmul`,
 **3. array-api-extra functions.** Every public function of
 [array-api-extra](https://data-apis.org/array-api-extra/), bound to the backend's
 namespace so you do not pass `xp=`. Examples are `at`, `isclose`, `pad`, `one_hot`,
-`nunique`, `cov`, `kron`, `sinc`, `expand_dims` and `apply_where`. The exact set
-depends on the installed array-api-extra version. Where a name exists in both the
-namespace and array-api-extra, the array-api-extra version is the one on the backend.
+`nunique`, `cov`, `kron`, `sinc` and `apply_where`. The exact set depends on the
+installed array-api-extra version. Standard Array API names such as `expand_dims`,
+`searchsorted`, `isin` and `broadcast_shapes` take precedence over extra helpers.
+For helper-specific signatures, call `array_api_extra` directly (for example,
+its batched `searchsorted`).
 
 **4. XBArray extras.** The parts the standard does not cover:
 
