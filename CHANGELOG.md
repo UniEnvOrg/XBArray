@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - PyTorch `unique_all` and integer `vecdot` work on CPU and CUDA. `isin` and wider-unsigned sorting and searching no longer depend on missing PyTorch kernels. `clip` with an array bound and a Python bound, `sign`, and scalar `asarray` avoid blocking device transfers or value checks.
 - Added `nonzero(size=..., fill_value=...)` and `repeat(output_size=...)` to NumPy, PyTorch and JAX. Fixed-size calls can run inside Torch CUDA graphs and JAX `jit`.
+- Corrected `finfo` metadata on all backends, PyTorch `iinfo` and fractional `std` correction, and JAX `sign` of signed zero and default integer promotion in `cumulative_prod`. PyTorch wider unsigned arrays also work with indexing, reductions, logical reductions, `where`, `diff`, and selected rearrangement operations.
 
 - XBArray owns its PyTorch Array API namespace. Scalar elementwise operations avoid blocking host-to-device copies. PyTorch `linalg.cholesky`, `inv`, `solve` and negative `matrix_power` do not synchronously check for singular or non-positive-definite inputs; results for such inputs are not guaranteed.
 

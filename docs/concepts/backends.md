@@ -75,9 +75,18 @@ a static size avoids the CUDA synchronization used to determine the output size
 on PyTorch, and permits these operations under JAX `jit`.
 
 On PyTorch, `unique_*` and `nonzero` without a static size have data-dependent
-output sizes and cannot be captured in a CUDA graph. `asarray` constructs Python
+output sizes. In particular, `unique_all` uses the native `unique` call to set
+that size; finding the first indices uses a device scatter, with no additional
+host read. The native call must obtain the output length before returning a
+CUDA tensor and cannot be captured in a CUDA graph. `asarray` constructs Python
 scalar inputs directly on the device and transfers host sequences asynchronously;
 create arrays from host sequences before CUDA graph capture.
+
+PyTorch still lacks some wider unsigned CUDA kernels, including integer matrix
+multiplication and several array-object arithmetic operators. The XBArray fixes
+apply to namespace functions; they do not patch `torch.Tensor` operators. JAX
+0.12.1 can crash when importing some GPU DLPack arrays on a different device;
+this also occurs with `jax.numpy.from_dlpack` directly.
 
 **4. XBArray extras.** The parts the standard does not cover:
 
