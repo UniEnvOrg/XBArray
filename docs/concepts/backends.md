@@ -72,16 +72,24 @@ All three backends accept `nonzero(x, size=..., fill_value=0)`: the indices are
 truncated or padded to `size`. They also accept `repeat(x, repeats, output_size=...)`.
 For portable results, `output_size` must equal the total repeat count. Providing
 a static size avoids the CUDA synchronization used to determine the output size
-on PyTorch, and permits these operations under JAX `jit`.
+on PyTorch, and permits these operations under JAX `jit`. PyTorch uses a
+same-width signed view to support wider unsigned inputs on older CPU repeat
+kernels without losing any bits.
 
 On PyTorch, `unique_*` and `nonzero` without a static size have data-dependent
 output sizes. `unique_*` uses the native `unique` for real and integer arrays,
 and sorts by real and imaginary parts, then uses `nonzero`, for complex arrays.
 Both paths read the output length once on CUDA (measured on PyTorch 2.11 and
 2.14) and cannot be captured in a CUDA graph. `unique_all` finds first indices
-with a device scatter and no additional host read. `asarray` constructs Python
+with a device scatter and no additional host read. With `torch.compile` on
+older PyTorch versions, real and integer uniqueness can use the same
+sort-and-`nonzero` path to work around incorrect inverse/count metadata.
+`asarray` constructs Python
 scalar inputs directly on the device and transfers host sequences asynchronously;
-create arrays from host sequences before CUDA graph capture.
+create arrays from host sequences before CUDA graph capture. Autograd flags
+are applied to the transferred tensor, not the source. PyTorch fullgraph
+still cannot create a new gradient-tracking leaf with `requires_grad=True`;
+pass one in from eager code if needed.
 
 PyTorch still lacks some wider unsigned CUDA kernels, including integer matrix
 multiplication and several array-object arithmetic operators. The XBArray fixes

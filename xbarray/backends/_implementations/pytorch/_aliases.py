@@ -290,10 +290,18 @@ def asarray(
     # Host arrays need a transfer; use pinned memory when running eagerly.
     if not compiling and torch.cuda.is_current_stream_capturing():
         raise RuntimeError("asarray of host data is not supported during CUDA graph capture")
-    host = torch.asarray(obj, dtype=dtype, device="cpu", **kwargs)
+    # torch.asarray on the source device can alias the source and mutate its
+    # grad flag. Stage tensors without altering autograd, then let torch apply
+    # its requires_grad semantics to the new, already transferred tensor.
+    host = obj.to(dtype=dtype) if is_tensor else torch.asarray(obj, dtype=dtype, device="cpu")
     # FakeTensor cannot trace pin_memory (aten::_pin_memory); a nonblocking
     # pageable transfer still avoids an explicit CUDA stream wait.
-    return (host if compiling else host.pin_memory()).to(destination, non_blocking=True)
+    result = (host if compiling else host.pin_memory()).to(destination, non_blocking=True)
+    if kwargs == {"requires_grad": True} and result.requires_grad:
+        # Preserve the transfer's grad_fn without a tensor-creation call that
+        # Dynamo rejects even when the destination already tracks gradients.
+        return result
+    return torch.asarray(result, **kwargs)
 
 
 def _fill_scalar(value, dtype, device):
@@ -794,7 +802,8 @@ def repeat(x: Array, repeats: int | Array, /, *, axis: int | None = None, output
     if isinstance(repeats, torch.Tensor) and repeats.dtype not in (torch.int32, torch.int64):
         # The repeat kernels require int32 or int64 (pytorch#151311).
         repeats = repeats.to(torch.int64)
-    return torch.repeat_interleave(x, repeats, axis, output_size=output_size)
+    out = torch.repeat_interleave(_signed_storage(x), repeats, axis, output_size=output_size)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 
 def where(condition: Array, x1: Array | complex, x2: Array | complex, /) -> Array:
@@ -972,32 +981,47 @@ def broadcast_arrays(*arrays: Array) -> tuple[Array, ...]:
 from array_api_compat.common._aliases import (UniqueAllResult, UniqueCountsResult,
                                UniqueInverseResult)
 
-def _unique(x, *, return_inverse=False, return_counts=False):
-    # Native unique has no complex kernels. Compare the two real components
-    # as a row; unlike bitwise keys, this identifies +0 and -0 as equal.
-    if x.dtype.is_complex:
-        flat = x.reshape(-1).resolve_conj()
-        # Native unique doesn't accept complex, and unique(dim=0) on real/imag
-        # rows synchronizes repeatedly on CUDA. Sort by real, then imaginary;
-        # only nonzero needs the output length on the host.
+def _unique_sorted(x, return_inverse, return_counts):
+    flat = x.reshape(-1)
+    if flat.dtype.is_complex:
+        # Native unique doesn't accept complex. Lexicographic sorting avoids
+        # the repeated CUDA waits of unique(dim=0) on a real/imag row pair.
+        flat = flat.resolve_conj()
         order = torch.argsort(flat.imag, stable=True)
         order = order[torch.argsort(flat.real[order], stable=True)]
-        ordered = flat[order]
-        starts = torch.cat((torch.ones_like(ordered[:1], dtype=torch.bool),
-                            ordered[1:] != ordered[:-1]))
-        positions = torch.nonzero(starts).flatten()
-        values = ordered[positions]
-        if not return_inverse and not return_counts:
-            return values
-        out = (values,)
-        if return_inverse:
-            groups = starts.cumsum(0) - 1
-            inverse = torch.empty_like(groups).scatter_(0, order, groups)
-            out += (inverse,)
-        if return_counts:
-            end = torch.full((1,), flat.numel(), dtype=positions.dtype, device=x.device)
-            out += (torch.diff(positions, append=end),)
-        return out
+    else:
+        order = torch.argsort(flat, stable=True)
+    ordered = flat[order]
+    starts = torch.cat((torch.ones_like(ordered[:1], dtype=torch.bool),
+                        ordered[1:] != ordered[:-1]))
+    # This is the only data-dependent shape. Its indices are int64 in eager
+    # and in FakeTensor, unlike native unique's metadata on older Torch.
+    positions = torch.nonzero(starts).flatten()
+    values = ordered[positions]
+    if not return_inverse and not return_counts:
+        return values
+    out = (values,)
+    if return_inverse:
+        groups = starts.cumsum(0) - 1
+        inverse = torch.empty_like(groups).scatter_(0, order, groups)
+        out += (inverse.reshape(x.shape),)
+    if return_counts:
+        end = torch.full((1,), flat.numel(), dtype=positions.dtype, device=x.device)
+        out += (torch.diff(positions, append=end),)
+    return out
+
+
+# Torch 2.11 reports the input dtype as the FakeTensor dtype of inverse
+# indices and counts. An output cast can compile but misreads the data.
+_LEGACY_UNIQUE_METADATA = tuple(map(int, torch.__version__.split(".")[:2])) < (2, 14)
+
+
+def _unique(x, *, return_inverse=False, return_counts=False):
+    if x.dtype.is_complex or (
+        _LEGACY_UNIQUE_METADATA and torch.compiler.is_compiling()
+        and (return_inverse or return_counts) and x.dtype not in _WIDE_UINT
+    ):
+        return _unique_sorted(x, return_inverse, return_counts)
     if x.dtype in _UNSIGNED[1:]:
         # Uniqueness does not depend on ordering; use a lossless signed key.
         out = torch.unique(x.to(torch.int64), return_inverse=return_inverse, return_counts=return_counts)
@@ -1205,7 +1229,8 @@ def _clip_unsigned(x, low, high, **kwargs):
 
 def sign(x: Array, /) -> Array:
     if x.dtype.is_complex:
-        return torch.sgn(x)
+        # The eager CUDA sgn can return only one NaN component for infinities.
+        return torch.where(torch.isinf(x), torch.full_like(x, complex(math.nan, math.nan)), torch.sgn(x))
     if x.dtype in _UNSIGNED[1:]:
         return (x.to(torch.int64) != 0).to(x.dtype)
     out = torch.sign(x)
