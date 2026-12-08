@@ -156,6 +156,8 @@ def test_unsigned_sort_search_and_membership(torch_namespaces, device, name):
     assert bool(xp.any(x)) and not bool(xp.all(x))
     assert xp.diff(x).tolist() == [middle, high]
     assert xp.where(xp.equal(x, 0), high, x).tolist() == [middle, high, high]
+    assert xp.at(x)[xp.equal(x, 0)].set(high, copy=True).tolist() == [middle, high, high]
+    assert xp.at(x)[indices].set(high, copy=True).tolist() == [high, 0, high]
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
@@ -172,14 +174,96 @@ def test_vecdot_integer_dtype_and_broadcast(torch_namespaces, device):
         xp.vecdot(x, y[:1])
 
 
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
+def test_w5_extra_regressions(torch_namespaces, device):
+    torch, xp, _ = torch_namespaces
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    for dtype, fill in ((torch.int64, (1 << 60) + 3), (torch.complex64, 2 + 3j),
+                        (torch.uint64, (1 << 64) - 1), (torch.uint16, 32767.5)):
+        x = torch.tensor([1, 2], dtype=dtype, device=device)
+        want = int(fill) if dtype == torch.uint16 else fill
+        assert xp.pad(x, 1, constant_values=fill).tolist() == [want, 1, 2, want]
+    for bits in (16, 32, 64):
+        dtype = getattr(torch, f"uint{bits}")
+        high = (1 << bits) - 1
+        x = torch.tensor([1, high], dtype=dtype, device=device)
+        torch._dynamo.reset()
+        diagonal = torch.compile(lambda x: xp.create_diagonal(x, offset=1), fullgraph=True)
+        assert diagonal(x).tolist() == [[0, 1, 0], [0, 0, high], [0, 0, 0]]
+
+    for values, fweights, aweights, expected in (
+        ([0., 1.], [30000, 40000], None, 0.24490145777592745),
+        ([1., 2.], [40000, 40000], None, 0.25000312503906297),
+        ([1., 5., 9.], [1, 3, 7], [.3333, .7777, .2101], 6.632826665203226),
+    ):
+        x = torch.tensor(values, dtype=torch.float16, device=device)
+        fw = torch.tensor(fweights, device=device)
+        aw = None if aweights is None else torch.tensor(aweights, dtype=torch.float16, device=device)
+        value = xp.cov(x, fweights=fw, aweights=aw)
+        assert value.dtype == torch.float64
+        assert value.item() == pytest.approx(expected, rel=1e-12)
+    assert xp.cov(torch.tensor([1, 5, 9], device=device), aweights=aw).dtype == torch.float64
+    for members, expected in (([0, 2], [True]), ([0, 1], [])):
+        out = xp.setdiff1d(True, torch.tensor(members, device=device))
+        assert out.dtype == torch.bool and out.tolist() == expected
+
+    x = torch.tensor([4., -1.], device=device, requires_grad=True)
+    mask = torch.tensor([True, False], device=device)
+    xp.at(x)[(mask,)].power(.5, copy=True).sum().backward()
+    assert x.grad.tolist() == [.25, 1.]
+    backing = torch.tensor([1.], device=device)
+    expanded = backing.expand(3)
+    mask = torch.tensor([True, True, False], device=device)
+    assert xp.at(expanded)[mask].add(2.) is expanded
+    assert backing.tolist() == [3.] and expanded.tolist() == [3., 3., 3.]
+    idx = torch.tensor(1, device=device)
+    cpu_scalar = torch.tensor(3., device="cpu")
+    x = torch.tensor([[1., 4.], [2., 9.]], device=device)
+    assert xp.at(x)[:, idx].set(cpu_scalar, copy=True).tolist() == [[1., 3.], [2., 3.]]
+    x = torch.arange(6, dtype=torch.float32, device=device).reshape(2, 3)
+    mask = x % 2 == 0
+    for idx, rhs, expected in (
+        (mask, [[10., 20., 30.]], [[10., 1., 20.], [3., 30., 5.]]),
+        (mask, [[10.]], [[10., 1., 10.], [3., 10., 5.]]),
+        ((slice(None), torch.tensor(1, device="cpu")), [[10., 20.]], [[0., 10., 2.], [3., 20., 5.]]),
+        (torch.tensor(1, device=device), [[10., 20., 30.]], [[0., 1., 2.], [10., 20., 30.]]),
+    ):
+        assert xp.at(x)[idx].set(torch.tensor(rhs, device=device), copy=True).tolist() == expected
+    with pytest.raises(RuntimeError):
+        xp.at(x)[mask].set(torch.ones((2, 3), device=device), copy=True)
+    x = torch.tensor([[1., 4.], [2., 9.]], device=device)
+    mask = x[:, 0] > 0
+    rhs = torch.tensor([[2., 3.], [4., 5.]], device=device)
+    torch.testing.assert_close(xp.at(x)[mask].add(rhs, copy=True), x + rhs)
+    torch.testing.assert_close(xp.at(x)[mask].min(rhs, copy=True), torch.minimum(x, rhs))
+    with pytest.raises(RuntimeError):
+        xp.at(x)[mask].add(torch.ones((3, 2), device=device), copy=True)
+
+
 @pytest.mark.cuda
-@pytest.mark.parametrize("op", ["asarray", "clip", "sign", "isin", "searchsorted", "vecdot", "nonzero", "repeat", "unsigned_lt", "complex_sign"])
-def test_w4_cuda_graph_gates(torch_namespaces, op):
+@pytest.mark.parametrize("op", [
+    "asarray", "clip", "sign", "isin", "searchsorted", "vecdot", "nonzero", "repeat", "unsigned_lt", "complex_sign",
+    "at_boolean_prefix", "at_tensor_index", "at_min_slice", "apply_where", "nunique", "tril_indices",
+    "isclose", "pad", "pad_int64", "pad_complex", "pad_uint64", "cov", "nanmax", "pad_dim",
+    "at_mask_tuple", "at_tensor_tuple", "at_mask_true", "at_mask_false",
+    "at_cpu_rhs_slice", "at_cpu_rhs_mask", "at_cpu_rhs_tuple", "at_cpu_index", "pad_uint16_fraction",
+    "at_cpu_rhs_complex64", "at_cpu_rhs_complex128",
+])
+def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
     torch, xp, _ = torch_namespaces
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
     x = torch.tensor([[0, -3, 8], [2, 0, 4]], device="cuda", dtype=torch.int32)
     y = torch.tensor([[1, 2, 3], [4, 5, 6]], device="cuda", dtype=torch.int32)
+    cpu_scalar = torch.tensor(3, dtype=x.dtype, device="cpu")
+    cpu_index = torch.tensor(1, device="cpu")
+    complex_dtype = torch.complex64 if op.endswith("64") else torch.complex128
+    complex_scalar = torch.tensor(complex(1., -0.), dtype=complex_dtype, device="cpu")
+
+    def complex_set(x, y):
+        return xp.at(x[0].to(complex_dtype))[y[0, 0]].set(complex_scalar, copy=True)
+
     fns = {
         "asarray": lambda x, y: xp.asarray(1.5, device=x.device),
         "clip": lambda x, y: xp.clip(x, y, 3),
@@ -191,6 +275,31 @@ def test_w4_cuda_graph_gates(torch_namespaces, op):
         "nonzero": lambda x, y: xp.nonzero(x, size=5, fill_value=-2),
         "repeat": lambda x, y: xp.repeat(x.to(torch.uint64), y[0, :2], axis=0, output_size=3),
         "complex_sign": lambda x, y: xp.sign(torch.complex(x.float() / y[0, 0], y.float() / x.float())),
+        "at_boolean_prefix": lambda x, y: xp.at(x)[x[:, 0] == 0].set(4, copy=True),
+        "at_tensor_index": lambda x, y: xp.at(x, -y[0, 0]).add(3, copy=True),
+        "at_mask_tuple": lambda x, y: xp.at(x)[x[:, 0] == 0, :].add(y[0, :1], copy=True),
+        "at_tensor_tuple": lambda x, y: xp.at(x)[:, -y[0, 0]].add(3, copy=True),
+        "at_mask_true": lambda x, y: xp.at(x)[y[0, 0] > 0].add(4, copy=True),
+        "at_mask_false": lambda x, y: xp.at(x)[y[0, 0] < 0].min(4, copy=True),
+        "at_cpu_rhs_slice": lambda x, y: xp.at(x)[0].add(cpu_scalar, copy=True),
+        "at_cpu_rhs_mask": lambda x, y: xp.at(x)[x[:, 0] == 0].add(cpu_scalar, copy=True),
+        "at_cpu_rhs_tuple": lambda x, y: xp.at(x)[:, y[0, 0]].set(cpu_scalar, copy=True),
+        "at_cpu_index": lambda x, y: xp.at(x)[:, cpu_index].set(y[0, 0], copy=True),
+        "at_cpu_rhs_complex64": complex_set,
+        "at_cpu_rhs_complex128": complex_set,
+        "at_min_slice": lambda x, y: xp.at(x)[:, 1:].min(2.5, copy=True),
+        "apply_where": lambda x, y: xp.apply_where(x > 0, (x, y), lambda a, b: a + b, fill_value=y),
+        "nunique": lambda x, y: xp.nunique(x),
+        "tril_indices": lambda x, y: xp.tril_indices(3, m=7, offset=-1, device=x.device),
+        "isclose": lambda x, y: xp.isclose(x.to(torch.float32), 1.5),
+        "pad": lambda x, y: xp.pad(x, ((1, 1), (2, 1))),
+        "pad_int64": lambda x, y: xp.pad(x.long(), 1, constant_values=(1 << 60) + 3),
+        "pad_complex": lambda x, y: xp.pad(x.to(torch.complex64), 1, constant_values=2 + 3j),
+        "pad_uint64": lambda x, y: xp.pad(x.to(torch.uint64), 1, constant_values=(1 << 64) - 1),
+        "pad_uint16_fraction": lambda x, y: xp.pad(x.to(torch.uint16), 1, constant_values=32767.5),
+        "cov": lambda x, y: xp.cov(x.half(), fweights=y[0].long() * 30000),
+        "nanmax": lambda x, y: xp.nanmax(torch.where(x > 0, x.to(torch.float32), torch.nan), axis=0),
+        "pad_dim": lambda x, y: xp.pad_dim(x, -1, 5),
     }
     call = fns[op]
     expected = call(x, y)
@@ -199,20 +308,29 @@ def test_w4_cuda_graph_gates(torch_namespaces, op):
         torch.testing.assert_close(expected, compat.sign(torch.complex(x.float() / y[0, 0], y.float() / x.float())), equal_nan=True)
     torch._dynamo.reset()
     compiled = torch.compile(call, fullgraph=True, backend="inductor")
-    torch.testing.assert_close(compiled(x, y), expected, equal_nan=True)
+    def compare(a, b):
+        if op.startswith("at_cpu_rhs_complex"):
+            assert a.imag[1].signbit().item()
+        if op == "pad_uint64":
+            a, b = a.view(torch.int64), b.view(torch.int64)
+        elif op == "pad_uint16_fraction":
+            a, b = a.view(torch.int16), b.view(torch.int16)
+        torch.testing.assert_close(a, b, equal_nan=True)
+
+    compare(compiled(x, y), expected)
     mode = torch.cuda.get_sync_debug_mode()
     try:
         torch.cuda.set_sync_debug_mode("error")
         eager, traced = call(x, y), compiled(x, y)
     finally:
         torch.cuda.set_sync_debug_mode(mode)
-    torch.testing.assert_close(eager, expected, equal_nan=True)
-    torch.testing.assert_close(traced, expected, equal_nan=True)
+    compare(eager, expected)
+    compare(traced, expected)
     graph = torch.cuda.CUDAGraph()
     with torch.cuda.graph(graph):
         captured = call(x, y)
     graph.replay()
-    torch.testing.assert_close(captured, expected, equal_nan=True)
+    compare(captured, expected)
 
 
 @pytest.mark.cuda

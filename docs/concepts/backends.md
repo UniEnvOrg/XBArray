@@ -163,6 +163,34 @@ retry the import.
     `xbarray.backends.*`. The PyTorch class was renamed from `PytorchComputeBackend`
     to `PyTorchComputeBackend` in 0.0.1a14.
 
+## PyTorch extras in CUDA graphs
+
+- `at` handles scalar updates through full or prefix masks, basic slices, and
+  integer tensor indices without reading the indices on the CPU, including a
+  scalar tensor index in a basic slice tuple. A compressed right-hand side
+  (`at(x)[mask].set(values)` with one value per selected row) uses one mask
+  compaction for both read and write. Its single host wait preserves validation
+  of the RHS shape. For fixed-shape replacement use `where(mask, values, x)`.
+- `apply_where` evaluates **both** elementwise functions on the full broadcast
+  inputs, then selects the output. Do not use it with branch functions that
+  perform side effects, depend on seeing only the selected subset, or fail on
+  inputs from the other branch. An undefined derivative in the unselected
+  branch can produce a NaN gradient even if the selected value is finite.
+- `nunique` returns a count without reading an output size on the host.
+  `setdiff1d` and `union1d` return variable-length arrays and still synchronize
+  to allocate the exact result. `abbreviate_array` also reads array values on
+  the host; moving it into a graph would change its return contract.
+- `cov` keeps XBArray's existing double-precision computation and result
+  (`float64`, or `complex128` for complex inputs). This differs from native
+  `torch.cov`, which may keep a narrower dtype and round intermediate weights.
+  Invalid weights or nonpositive degrees of freedom can produce non-finite
+  values without an eager validation error or degrees-of-freedom warning.
+- Bounded `random_uniform` computes the upper clipping bound on the CPU without
+  reading the device. Fixed-seed results and generator state are unchanged.
+  CUDA graph capture/replay works with the generator registered on PyTorch
+  versions that require registration; passing an explicit `torch.Generator`
+  is not supported by `torch.compile` fullgraph.
+
 ## Updating arrays without in-place writes
 
 JAX arrays are immutable, so `x[i] = v` fails on the JAX backend. Use `at` from

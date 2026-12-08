@@ -22,6 +22,11 @@ from .._array_api import array_api_extra, partial
 
 _bind_extras(globals(), compat_module)
 
+from ._apply_where import apply_where
+from ._extra_ops import (
+    cov, create_diagonal, isclose, nanmax, nanmin, nunique, pad, setdiff1d, tril_indices, triu_indices,
+)
+from ._at import at
 from ._typing import *
 from ._extra import *
 __import__(__package__ + ".random")

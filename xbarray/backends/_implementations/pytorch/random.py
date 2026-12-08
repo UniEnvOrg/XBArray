@@ -16,6 +16,8 @@ __all__ = [
 
 def _as_shape(shape : Union[int, Tuple[int, ...]]) -> Tuple[int, ...]:
     """Normalise an int (incl. numpy integers) or a sequence of ints to a tuple of Python ints."""
+    if isinstance(shape, tuple):
+        return tuple(operator.index(dim) for dim in shape)
     try:
         return (operator.index(shape),)
     except TypeError:
@@ -101,10 +103,10 @@ def random_uniform(
         if high > low:
             # Rounding can turn the largest draws into `high` itself: keep the interval half-open
             largest = torch.nextafter(
-                torch.tensor(high, dtype=t.dtype, device=t.device),
-                torch.tensor(low, dtype=t.dtype, device=t.device),
-            )
-            t = torch.minimum(t, largest)
+                torch.tensor(high, dtype=t.dtype, device="cpu"),
+                torch.tensor(low, dtype=t.dtype, device="cpu"),
+            ).item()
+            t = torch.clamp_max(t, largest)
     return rng, t
 
 def random_exponential(
