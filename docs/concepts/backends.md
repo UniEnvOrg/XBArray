@@ -58,9 +58,10 @@ produce non-finite or otherwise invalid results rather than raising.
 **Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
 for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
 promotions for those types (which combinations fail depends on the device).
-On JAX 0.12.1 with x64 enabled, `searchsorted` and `isin` can raise
-`OverflowError` when a Python integer above `2**63 - 1` is paired with a
-`uint64` array. Pass a `uint64` 0-D array instead.
+JAX converts a large Python integer to the unsigned array's dtype for
+`searchsorted` and `isin` when the value fits that dtype but not the default
+signed integer dtype. Under `jit`, such integers must be literals or static
+arguments; pass a typed 0-D array for a dynamic argument.
 
 **4. XBArray extras.** The parts the standard does not cover:
 

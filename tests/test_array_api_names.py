@@ -51,6 +51,23 @@ def test_jax_searchsorted_uses_index_dtype():
         assert int(scalar) == 1
 
 
+@pytest.mark.parametrize("x64,bits", [(False, 32), (True, 64)])
+def test_jax_large_unsigned_scalars(x64, bits):
+    jax = pytest.importorskip("jax")
+    from xbarray.backends.jax import JaxComputeBackend as xp
+
+    enable_x64 = jax.enable_x64 if hasattr(jax, "enable_x64") else jax.experimental.enable_x64
+    with enable_x64(x64):
+        value = 1 << (bits - 1)
+        x = xp.asarray([1, value, (1 << bits) - 1], dtype=xp.uint64 if x64 else xp.uint32)
+        search = jax.jit(lambda a: xp.searchsorted(a, value, side="right"))(x)
+        assert int(search) == 2
+        assert search.dtype == xp.__array_namespace_info__().default_dtypes()["indexing"]
+        assert xp.to_numpy(jax.jit(lambda a: xp.isin(a, value))(x)).tolist() == [False, True, False]
+        assert bool(jax.jit(lambda a: xp.isin(value, a))(x))
+        assert xp.to_numpy(jax.jit(lambda a: xp.isin(a, value, kind="sort", invert=True))(x)).tolist() == [True, False, True]
+
+
 def test_complete_for_declared_2025_12_namespaces(backend):
     impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
     if impl.__array_api_version__ < API_VERSION:

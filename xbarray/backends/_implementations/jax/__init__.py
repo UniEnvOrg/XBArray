@@ -17,7 +17,11 @@ simplified_name = "jax"
 from .._array_api import API_VERSION as _API_VERSION, bind_extras as _bind_extras, check_complete as _check_complete
 from .._array_api import array_api_extra, partial
 
+from ._unsigned import unsigned_isin as _unsigned_isin, unsigned_searchsorted as _unsigned_searchsorted
+
 _bind_extras(globals(), compat_module)
+searchsorted = _unsigned_searchsorted(searchsorted)
+isin = _unsigned_isin(isin)
 
 from ._typing import *
 from ._extra import *
