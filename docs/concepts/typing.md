@@ -3,12 +3,12 @@
 Backend-agnostic code cannot name `numpy.ndarray` or `torch.Tensor` in its type hints.
 XBArray provides type variables for the four things that change between backends.
 
-| Type variable | Stands for | Bound |
-| --- | --- | --- |
-| `BArrayType` | The array type (`numpy.ndarray`, `torch.Tensor`, `jax.Array`) | `ArrayAPIArray` |
-| `BDeviceType` | The device type (`torch.device`, `jax.Device`, ...) | `ArrayAPIDevice` |
-| `BDtypeType` | The dtype type (`numpy.dtype`, `torch.dtype`) | `ArrayAPIDType` |
-| `BRNGType` | The random generator type (`numpy.random.Generator`, `torch.Generator`, a JAX key) | none |
+| Type variable | Stands for |
+| --- | --- |
+| `BArrayType` | The array type (`numpy.ndarray`, `torch.Tensor`, `jax.Array`) |
+| `BDeviceType` | The device type (`torch.device`, `jax.Device`, ...) |
+| `BDtypeType` | The dtype type (`numpy.dtype`, `torch.dtype`) |
+| `BRNGType` | The random generator type (`numpy.random.Generator`, `torch.Generator`, a JAX key) |
 
 All four are importable from `xbarray`. `ComputeBackend` is generic over them, in that
 order:
@@ -19,7 +19,9 @@ from xbarray import ComputeBackend, BArrayType, BDeviceType, BDtypeType, BRNGTyp
 ComputeBackend[BArrayType, BDeviceType, BDtypeType, BRNGType]
 ```
 
-These hints are for readers and static type checkers. Nothing is checked at runtime.
+The type variables are not bounded by the Array API object protocols: native
+framework types can differ, and the backend namespace adapts those differences.
+These hints are for readers and static type checkers; they add no runtime checks.
 
 ## Annotating a function
 
@@ -34,13 +36,14 @@ from xbarray import ComputeBackend, BArrayType, BDeviceType, BDtypeType, BRNGTyp
 def add_noise(
     backend: ComputeBackend[BArrayType, BDeviceType, BDtypeType, BRNGType],
     x: BArrayType,
+    shape: tuple[int, ...],
     std: float,
     rng: BRNGType,
 ) -> Tuple[BRNGType, BArrayType]:
     rng, noise = backend.random.random_normal(
-        x.shape, rng=rng, std=std, dtype=x.dtype, device=backend.device(x)
+        shape, rng=rng, std=std, device=backend.device(x)
     )
-    return rng, x + noise
+    return rng, backend.add(x, noise)
 ```
 
 When you call `add_noise(PyTorchComputeBackend, ...)`, `BArrayType` is `torch.Tensor`
@@ -74,7 +77,7 @@ print(behavior.create_array())  # tensor([0., 0., 0., 0., 0.])
 
 ## Other exported types
 
-`xbarray` also exports the protocols the type variables are bound to:
+`xbarray` also exports the Array API and XBArray protocols:
 
 - `ArrayAPIArray`, `ArrayAPIDevice`, `ArrayAPIDType`: protocols for an Array API array,
   device and dtype.
@@ -84,5 +87,6 @@ print(behavior.create_array())  # tensor([0., 0., 0., 0., 0.])
 - `SupportsDLPack`: an object with `__dlpack__`, as returned by `to_dlpack`.
 - `ArrayAPIGetIndex`, `ArrayAPISetIndex`: index types for `x[...]` and `at`.
 
-These protocols live in the `array_api_typing` package, which is installed together
-with `xbarray`.
+These protocols live in the `array_api_typing` package, installed with `xbarray`.
+The compatibility and extra namespaces extend `typing_2025_12`; direct imports
+from `typing_2024_12` remain available for code targeting that edition.
