@@ -101,10 +101,10 @@ def random_uniform(
         if high > low:
             # Rounding can turn the largest draws into `high` itself: keep the interval half-open
             largest = torch.nextafter(
-                torch.tensor(high, dtype=t.dtype, device=t.device),
-                torch.tensor(low, dtype=t.dtype, device=t.device),
-            )
-            t = torch.minimum(t, largest)
+                torch.tensor(high, dtype=t.dtype, device="cpu"),
+                torch.tensor(low, dtype=t.dtype, device="cpu"),
+            ).item()
+            t = torch.clamp_max(t, largest)
     return rng, t
 
 def random_exponential(
