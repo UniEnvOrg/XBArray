@@ -51,6 +51,11 @@ is false. Dtype queries do not enable missing PyTorch arithmetic kernels.
 
 On CUDA, scalar elementwise operations either pass the Python scalar directly to
 PyTorch, use a CPU scalar passed by value, or fill a scalar tensor on the device.
+`asarray` preserves NumPy scalar dtypes in eager mode and during CUDA graph
+capture. For `torch.compile`, convert NumPy scalars to Python scalars and pass
+an explicit dtype to avoid Dynamo's NumPy-to-Torch input conversion, which
+may synchronize even if the compiled operation itself does not.
+
 `linalg.cholesky`, `inv`, `solve`, and negative `matrix_power` do not synchronously
 check whether their inputs are positive definite or invertible. Invalid inputs may
 produce non-finite or otherwise invalid results rather than raising.

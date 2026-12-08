@@ -7,6 +7,7 @@ from builtins import all as _builtin_all, any as _builtin_any
 from typing import Any, Literal
 import math
 
+import numpy as _np
 import torch
 
 from array_api_compat._internal import get_xp
@@ -15,7 +16,7 @@ from array_api_compat.common._typing import NestedSequence, SupportsBufferProtoc
 from ._typing import ARRAY_TYPE as Array, DEVICE_TYPE as Device, DTYPE_TYPE as DType
 
 from ._dtypes import (
-    _COMPLEX_FOR_FLOAT, _PY_SCALARS as _py_scalars, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type,
+    _PY_SCALARS as _py_scalars, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type,
 )
 
 _int_dtypes = frozenset((*_SIGNED, *_UNSIGNED))
@@ -151,17 +152,35 @@ def asarray(
 ) -> Array:
     # torch.asarray does not respect input->output device propagation
     # https://github.com/pytorch/pytorch/issues/150199
-    if device is None and isinstance(obj, torch.Tensor):
+    if isinstance(obj, torch.Tensor) and device is None:
         device = obj.device
-    if isinstance(obj, _py_scalars) and copy is not False:
-        destination = torch.get_default_device() if device is None else torch.device(device)
-        if destination.type == "cuda":
-            if dtype is None and isinstance(obj, complex):
-                real_dtype = torch.get_default_dtype()
-                dtype = torch.complex64 if real_dtype == torch.bfloat16 else _COMPLEX_FOR_FLOAT[real_dtype]
-            result = torch.full((), obj, dtype=dtype, device=destination)
-            return torch.asarray(result, dtype=dtype, device=destination, **kwargs) if kwargs else result
+    if isinstance(obj, (*_py_scalars, _np.generic)) and copy is not False:
+        if device is None or torch.device(device).type == "cuda":
+            result = _fill_scalar(obj, dtype, device)
+            return torch.asarray(result, **kwargs) if kwargs else result
     return torch.asarray(obj, dtype=dtype, device=device, copy=copy, **kwargs)
+
+
+def _fill_scalar(value, dtype, device):
+    # Preserve Torch's scalar inference and rounding (including NumPy scalar
+    # dtypes and overflow to infinity) on the host, then fill on the target.
+    # An omitted device is passed through to Torch, including under Dynamo.
+    if not torch.compiler.is_compiling():
+        host = torch.asarray(value, dtype=dtype, device="cpu")
+        return torch.full((), host.item(), dtype=host.dtype, device=device)
+
+    # Dynamo cannot extract a Python scalar from a CPU tensor in fullgraph
+    # mode. It can still infer the host dtype as metadata; fill at source
+    # precision and lower the cast on the same device. Do not fold the value
+    # at trace time: it may be a scalar argument that changes between calls.
+    inferred = torch.asarray(value, device="cpu").dtype if dtype is None or isinstance(value, _np.generic) else dtype
+    dtype = inferred if dtype is None else dtype
+    if not isinstance(value, _np.generic):
+        if isinstance(value, float) and (dtype.is_floating_point or dtype.is_complex):
+            inferred = torch.float64
+        elif isinstance(value, complex) and dtype.is_complex:
+            inferred = torch.complex128
+    return torch.full((), value, dtype=inferred, device=device).to(dtype)
 
 
 # These wrappers are mostly based on the fact that pytorch uses 'dim' instead
@@ -852,29 +871,13 @@ def clip(
         return torch.clamp(x, min, max, **kwargs)
 
     if min_is_scalar != max_is_scalar and min is not None and max is not None:
-        # The mixed overload does not exist in Torch. Keep the scalar in
-        # the scalar overload and apply the upper bound last, as clamp does.
+        # Convert the scalar to x.dtype before the tensor bounds participate
+        # in promotion. This preserves rounding (including overflow to inf).
         if min_is_scalar:
-            min = _clip_scalar_bound(min, x.dtype)
+            min = asarray(min, dtype=x.dtype, device=x.device)
         else:
-            max = _clip_scalar_bound(max, x.dtype)
-        if (min_is_scalar and math.isnan(min)) or (max_is_scalar and math.isnan(max)):
-            bound = max if min_is_scalar else min
-            result = torch.full_like(torch.clamp(x, min=bound), torch.nan)
-            out = kwargs.get("out")
-            return result if out is None else out.copy_(result)
-        return torch.clamp(torch.clamp(x, min=min), max=max, **kwargs)
+            max = asarray(max, dtype=x.dtype, device=x.device)
     return torch.clamp(x, min, max, **kwargs)
-
-
-def _clip_scalar_bound(bound, dtype):
-    if dtype in _int_dtypes:
-        # The old mixed-bound path converted this scalar to the input dtype.
-        bound = int(bound)
-        info = torch.iinfo(dtype)
-        if not info.min <= bound <= info.max:
-            raise RuntimeError(f"clip bound {bound} does not fit {dtype}")
-    return bound
 
 
 def sign(x: Array, /) -> Array:

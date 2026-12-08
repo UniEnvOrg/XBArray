@@ -1,4 +1,7 @@
 """Parity and graph gates for scalar dispatch and unchecked linear algebra."""
+from contextlib import nullcontext
+
+import numpy as np
 import pytest
 
 
@@ -85,50 +88,65 @@ def test_torch_namespace_cuda_graph_gates(torch_namespaces, name):
 
 
 @pytest.mark.cuda
-@pytest.mark.parametrize("variant", ["scalar_array", "typed_scalar", "clip_lower", "clip_upper",
-                                   "searchsorted_int32", "searchsorted_int64"])
+@pytest.mark.parametrize("variant", [
+    "scalar_array", "typed_scalar", "default_device", "numpy_float", "numpy_complex", "overflow_half",
+    "clip_lower", "clip_upper", "clip_round_half", "clip_overflow", "searchsorted_int32", "searchsorted_int64",
+])
 def test_scalar_creation_mixed_clip_and_sorter_graphs(torch_namespaces, variant):
-    torch, xp, _ = torch_namespaces
+    torch, xp, compat = torch_namespaces
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
+    inputs = {
+        "scalar_array": (2.5, None, "cuda"), "typed_scalar": (2, torch.int16, "cuda"),
+        "default_device": (2.5, None, None), "numpy_float": (np.float64(1.25), None, "cuda"),
+        "numpy_complex": (np.complex128(2 + 3j), None, "cuda"),
+        "overflow_half": (1e10, torch.float16, "cuda"),
+    }
     a = torch.tensor([4., 1., 3., 2.], device="cuda")
     b = torch.tensor([2., 2.5, 1., 3.], device="cuda")
+    if variant == "clip_round_half":
+        a = a.to(torch.float16)
+        b = torch.zeros_like(a, dtype=torch.float64)
+    if variant == "clip_overflow":
+        b = torch.zeros_like(a)
     sorter_dtype = torch.int32 if variant.endswith("int32") else torch.int64
     sorter = torch.tensor([1, 3, 2, 0], dtype=sorter_dtype, device="cuda")
 
-    def f(a, b, sorter):
-        if variant == "scalar_array":
-            return xp.asarray(2.5, device=a.device)
-        if variant == "typed_scalar":
-            return xp.asarray(2, dtype=torch.int16, device=a.device)
+    def f(a, b, sorter, namespace=xp):
+        if variant in inputs:
+            value, dtype, device = inputs[variant]
+            return namespace.asarray(value, dtype=dtype, device=device)
         if variant == "clip_lower":
-            return xp.clip(a, 1.5, b)
-        if variant == "clip_upper":
-            return xp.clip(a, b, 2.5)
-        return xp.searchsorted(a, b, sorter=sorter)
+            return namespace.clip(a, 1.5, b)
+        if variant.startswith("clip_"):
+            upper = {"clip_upper": 2.5, "clip_round_half": 1e-8, "clip_overflow": 1e100}[variant]
+            return namespace.clip(a, b, upper)
+        return namespace.searchsorted(a, b, sorter=sorter)
 
-    expected_values = {"scalar_array": (2.5, torch.float32), "typed_scalar": (2, torch.int16),
-                       "clip_lower": ([2., 1.5, 1., 2.], torch.float32),
-                       "clip_upper": ([2.5, 2.5, 2.5, 2.5], torch.float32)}
-    value, dtype = expected_values.get(variant, ([1, 2, 0, 2], torch.int64))
-    expected = torch.tensor(value, dtype=dtype, device=a.device)
     args = (a, b, sorter)
-    torch._dynamo.reset()
-    compiled = torch.compile(f, fullgraph=True, backend="inductor")
-    torch.testing.assert_close(compiled(*args), expected)
-    mode = torch.cuda.get_sync_debug_mode()
-    try:
-        torch.cuda.set_sync_debug_mode("error")
-        eager, traced = f(*args), compiled(*args)
-    finally:
-        torch.cuda.set_sync_debug_mode(mode)
-    torch.testing.assert_close(eager, expected)
-    torch.testing.assert_close(traced, expected)
-    graph = torch.cuda.CUDAGraph()
-    with torch.cuda.graph(graph):
-        captured = f(*args)
-    graph.replay()
-    torch.testing.assert_close(captured, expected)
+    with torch.device("cuda") if variant == "default_device" else nullcontext():
+        expected = f(a, b, sorter.to(torch.int64), compat)
+        torch._dynamo.reset()
+        compiled = torch.compile(f, fullgraph=True, backend="inductor")
+        torch.testing.assert_close(compiled(*args), expected)
+        mode = torch.cuda.get_sync_debug_mode()
+        try:
+            torch.cuda.set_sync_debug_mode("error")
+            eager = f(*args)
+            # Dynamo tensorizes NumPy scalar captures before calling XBArray.
+            # Its CPU-to-CUDA input/guard conversion is outside this wrapper.
+            if not variant.startswith("numpy_"):
+                traced = compiled(*args)
+        finally:
+            torch.cuda.set_sync_debug_mode(mode)
+        torch.testing.assert_close(eager, expected)
+        if not variant.startswith("numpy_"):
+            torch.testing.assert_close(traced, expected)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            captured = f(*args)
+        graph.replay()
+        torch.testing.assert_close(captured, expected)
     with pytest.raises(ValueError):
         xp.asarray(2, device=a.device, copy=False)
 
