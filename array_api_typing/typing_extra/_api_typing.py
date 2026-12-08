@@ -151,50 +151,27 @@ class ArrayAPINamespace(ArrayAPICompatNamespace[_NAMESPACE_ARRAY, _NAMESPACE_DEV
         pass
     
     @abstractmethod
-    def broadcast_shapes(
-        self,
-        *shapes : Tuple[Optional[float], ...]
-    ) -> Tuple[Optional[float], ...]:
-         """
-        Compute the shape of the broadcasted arrays.
+    def broadcast_shapes(self, *shapes: Tuple[Optional[float], ...]) -> Tuple[Optional[int], ...]:
+        """Compute the common shape; NaN and None denote unknown dimensions."""
+        ...
 
-        Duplicates :func:`numpy.broadcast_shapes`, with additional support for
-        None and NaN sizes.
+    @abstractmethod
+    def expand_dims(self, x: _NAMESPACE_ARRAY, /, axis: Union[int, Tuple[int, ...]] = 0) -> _NAMESPACE_ARRAY:
+        """Insert dimensions, at axis 0 if omitted."""
+        ...
 
-        This is equivalent to ``xp.broadcast_arrays(arr1, arr2, ...)[0].shape``
-        without needing to worry about the backend potentially deep copying
-        the arrays.
+    @abstractmethod
+    def nonzero(self, x: _NAMESPACE_ARRAY, /, *, size: Optional[int] = None,
+                fill_value: int = 0) -> Tuple[_NAMESPACE_ARRAY, ...]:
+        """Find nonzero indices, optionally padding or truncating to size."""
+        ...
 
-        Parameters
-        ----------
-        *shapes : tuple[int | None, ...]
-            Shapes of the arrays to broadcast.
+    @abstractmethod
+    def repeat(self, x: _NAMESPACE_ARRAY, repeats: Union[int, _NAMESPACE_ARRAY], /, *,
+               axis: Optional[int] = None, output_size: Optional[int] = None) -> _NAMESPACE_ARRAY:
+        """Repeat elements with an optional known total output size."""
+        ...
 
-        Returns
-        -------
-        tuple[int | None, ...]
-            The shape of the broadcasted arrays.
-
-        See Also
-        --------
-        numpy.broadcast_shapes : Equivalent NumPy function.
-        array_api.broadcast_arrays : Function to broadcast actual arrays.
-
-        Notes
-        -----
-        This function accepts the Array API's ``None`` for unknown sizes,
-        as well as Dask's non-standard ``math.nan``.
-        Regardless of input, the output always contains ``None`` for unknown sizes.
-
-        Examples
-        --------
-        >>> import array_api_extra as xpx
-        >>> xpx.broadcast_shapes((2, 3), (2, 1))
-        (2, 3)
-        >>> xpx.broadcast_shapes((4, 2, 3), (2, 1), (1, 3))
-        (4, 2, 3)
-        """
-    
     def cov(
         self,
         m: _NAMESPACE_ARRAY,
@@ -540,8 +517,10 @@ class ArrayAPINamespace(ArrayAPICompatNamespace[_NAMESPACE_ARRAY, _NAMESPACE_DEV
     https://github.com/data-apis/array-api-extra/blob/main/src/array_api_extra/_delegation.py
     """
     def isclose(
+        self,
         a: Union[_NAMESPACE_ARRAY, int, float, complex],
         b: Union[_NAMESPACE_ARRAY, int, float, complex],
+        /,
         *,
         rtol: float = 1e-05,
         atol: float = 1e-08,

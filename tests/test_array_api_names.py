@@ -85,6 +85,26 @@ def test_complete_for_declared_2025_12_namespaces(backend):
         pytest.skip("installed backend does not advertise Array API 2025.12")
     check_complete(vars(impl))
 
+    # The backend class objects are populated from their implementation
+    # modules, so check the public surface as well as their typing declarations.
+    get_protocol_members = getattr(pytest.importorskip("typing_extensions"), "get_protocol_members", None)
+    from xbarray.backends.base import ComputeBackend, RNGBackend
+    from array_api_typing import typing_2024_12, typing_2025_12, typing_extra
+
+    assert typing_2025_12.ArrayAPINamespace in typing_extra.ArrayAPINamespace.__mro__
+    assert not hasattr(typing_2024_12.ArrayAPINamespace, "isin")
+    if get_protocol_members is not None:
+        assert all(hasattr(backend, name) for name in get_protocol_members(ComputeBackend))
+        assert all(hasattr(backend.random, name) for name in get_protocol_members(RNGBackend))
+    matrix = backend.asarray([[3., 1.], [1., 3.]])
+    for eigen in (backend.linalg.eig(matrix), backend.linalg.eigh(matrix)):
+        assert isinstance(eigen, tuple)
+        assert eigen.eigenvalues is eigen[0] and eigen.eigenvectors is eigen[1]
+    x = backend.arange(3)
+    assert isinstance(backend.meshgrid(x, x, indexing="ij"), tuple)
+    assert isinstance(backend.broadcast_arrays(x, x), tuple)
+    assert isinstance(backend.__array_namespace_info__().devices(), tuple)
+
 
 def test_completeness_detects_missing_names():
     with pytest.raises(ImportError) as error:

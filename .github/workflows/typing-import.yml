@@ -1,0 +1,27 @@
+name: Minimum Python import
+
+on:
+  push:
+    paths: ['array_api_typing/**', 'xbarray/**', 'pyproject.toml', '.github/workflows/typing-import.yml']
+  pull_request:
+    paths: ['array_api_typing/**', 'xbarray/**', 'pyproject.toml', '.github/workflows/typing-import.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  python310:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: python -m pip install 'typing_extensions==4.5.0'
+      - run: |
+          python - <<'PY'
+          import xbarray
+          from array_api_typing import typing_2024_12, typing_2025_12
+          from array_api_typing.typing_2025_12._api_return_typing import EigenResult
+          assert EigenResult[int](1, 2).eigenvectors == 2
+          PY
