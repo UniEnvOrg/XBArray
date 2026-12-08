@@ -2018,9 +2018,18 @@ array creation (<code>zeros</code>, <code>arange</code>, <code>asarray</code>, .
 <p><strong>3. array-api-extra functions.</strong> Every public function of
 <a href="https://data-apis.org/array-api-extra/">array-api-extra</a>, bound to the backend's
 namespace so you do not pass <code>xp=</code>. Examples are <code>at</code>, <code>isclose</code>, <code>pad</code>, <code>one_hot</code>,
-<code>nunique</code>, <code>cov</code>, <code>kron</code>, <code>sinc</code>, <code>expand_dims</code> and <code>apply_where</code>. The exact set
-depends on the installed array-api-extra version. Where a name exists in both the
-namespace and array-api-extra, the array-api-extra version is the one on the backend.</p>
+<code>nunique</code>, <code>cov</code>, <code>kron</code>, <code>sinc</code> and <code>apply_where</code>. The exact set depends on the
+installed array-api-extra version. Standard Array API names such as <code>expand_dims</code>,
+<code>searchsorted</code>, <code>isin</code> and <code>broadcast_shapes</code> take precedence over extra helpers.
+The 1.1.0 call forms still work: <code>expand_dims(x)</code> inserts axis 0,
+<code>searchsorted</code> accepts batched arrays, <code>isin</code> accepts <code>kind=</code> and <code>xp=</code>,
+and <code>broadcast_shapes</code> accepts <code>None</code> for unknown dimensions.</p>
+<p><strong>Upstream limitations.</strong> On PyTorch 2.11–2.14, <code>searchsorted</code> lacks kernels
+for <code>uint16</code>, <code>uint32</code> and <code>uint64</code>, and <code>isin</code> lacks some kernels and dtype
+promotions for those types (which combinations fail depends on the device).
+On JAX 0.12.1 with x64 enabled, <code>searchsorted</code> and <code>isin</code> can raise
+<code>OverflowError</code> when a Python integer above <code>2**63 - 1</code> is paired with a
+<code>uint64</code> array. Pass a <code>uint64</code> 0-D array instead.</p>
 <p><strong>4. XBArray extras.</strong> The parts the standard does not cover:</p>
 <table>
 <thead>
