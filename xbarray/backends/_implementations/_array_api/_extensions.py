@@ -1,5 +1,6 @@
 """Keep the 1.1 helper extensions alongside the standard call forms."""
 from functools import partial
+from math import isnan
 
 import array_api_extra as _extra
 from array_api_compat import is_jax_namespace, is_torch_namespace
@@ -7,17 +8,16 @@ from array_api_compat import is_jax_namespace, is_torch_namespace
 _UNSET = object()
 
 
-def _expand_dims(native):
-    def expand_dims(x, /, axis=0, *, xp=_UNSET):
+def _expand_dims(native, namespace):
+    def expand_dims(x, /, axis=0, *, xp=None):
         """Insert new dimensions, at axis 0 by default."""
-        if xp is not _UNSET:
-            return _extra.expand_dims(x, axis=axis, xp=xp)
         if hasattr(x, "ndim"):
             axes = axis if isinstance(axis, (tuple, list)) else (axis,)
             rank = x.ndim + len(axes)
             if any(a < -rank or a >= rank for a in axes):
                 raise IndexError(f"axis out of bounds for expanded rank {rank}")
-        return native(x, axis=axis)
+        expand = native if xp is None or xp is namespace else xp.expand_dims
+        return expand(x, axis=axis)
 
     return expand_dims
 
@@ -54,12 +54,32 @@ def _isin(native, namespace):
     return isin
 
 
-def _broadcast_shapes(native):
+def _unknown_dim(dim):
+    return dim is None or (isinstance(dim, float) and isnan(dim))
+
+
+def _broadcast_shapes(native, namespace):
     def broadcast_shapes(*shapes, xp=None):
         """Return the common broadcast shape, allowing unknown dimensions."""
-        if xp is not None or any(dim is None or isinstance(dim, float) for shape in shapes for dim in shape):
-            return _extra.broadcast_shapes(*shapes, xp=xp)
-        return native(*shapes)
+        if not any(_unknown_dim(dim) for shape in shapes for dim in shape):
+            broadcast = native if xp is None or xp is namespace else xp.broadcast_shapes
+            return broadcast(*shapes)
+        # Unknown dimensions are an optional Array API extension. Match the
+        # old helper without its deprecated, graph-breaking warning path.
+        rank = max(map(len, shapes))
+        result = []
+        for offset in range(-rank, 0):
+            size, unknown = 1, False
+            for shape in shapes:
+                dim = shape[offset] if offset >= -len(shape) else 1
+                if _unknown_dim(dim):
+                    unknown = True
+                elif dim != 1:
+                    if size != 1 and size != dim:
+                        raise ValueError(f"shapes cannot be broadcast together: {shapes}")
+                    size = dim
+            result.append(None if unknown else size)
+        return tuple(result)
 
     return broadcast_shapes
 
@@ -67,10 +87,10 @@ def _broadcast_shapes(native):
 def keep_extensions(namespace, xp):
     """Wrap only names already supplied by the standard namespace."""
     wrappers = {
-        "expand_dims": _expand_dims,
+        "expand_dims": partial(_expand_dims, namespace=xp),
         "searchsorted": partial(_searchsorted, namespace=xp),
         "isin": partial(_isin, namespace=xp),
-        "broadcast_shapes": _broadcast_shapes,
+        "broadcast_shapes": partial(_broadcast_shapes, namespace=xp),
     }
     for name, wrap in wrappers.items():
         if name in namespace:

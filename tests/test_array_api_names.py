@@ -8,7 +8,9 @@ from xbarray.backends._implementations._array_api import API_VERSION, bind_extra
 
 def test_standard_signatures_are_not_shadowed(backend):
     x = backend.asarray([1.0, 2.0, 3.0], dtype=backend.float32)
+    impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
     assert backend.expand_dims(x).shape == (1, 3)
+    assert backend.expand_dims(x, xp=impl.compat_module).shape == (1, 3)
     for axis in (2, (0, 3)):
         with pytest.raises(IndexError):
             backend.expand_dims(x, axis=axis)
@@ -26,7 +28,8 @@ def test_standard_signatures_are_not_shadowed(backend):
     assert backend.broadcast_shapes((4, 1), (3,)) == (4, 3)
     assert backend.broadcast_shapes() == ()
     assert backend.broadcast_shapes((None, 3), (1, 3)) == (None, 3)
-    impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
+    assert backend.broadcast_shapes((float("nan"), 3), (1, 3)) == (None, 3)
+    assert backend.broadcast_shapes((1, 3), (2, 1), xp=impl.compat_module) == (2, 3)
     query = backend.asarray([2], dtype=backend.int32)
     for kwargs in ({"kind": "sort"}, {"xp": impl.compat_module}):
         assert backend.to_numpy(backend.isin(a, query, **kwargs)).tolist() == [False, True, False]
