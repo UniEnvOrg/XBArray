@@ -586,6 +586,7 @@ def any(x: Array,
         keepdims: bool = False,
         **kwargs: object) -> Array:
 
+    x = _signed_storage(x)
     if axis == ():
         return x.to(torch.bool)
     # torch.any doesn't support multiple axes
@@ -610,6 +611,7 @@ def all(x: Array,
         keepdims: bool = False,
         **kwargs: object) -> Array:
 
+    x = _signed_storage(x)
     if axis == ():
         return x.to(torch.bool)
     # torch.all doesn't support multiple axes
@@ -755,6 +757,10 @@ def diff(
     prepend: Array | None = None,
     append: Array | None = None,
 ) -> Array:
+    if x.dtype in _WIDE_UINT:
+        before = None if prepend is None else _signed_storage(prepend.to(x.dtype))
+        after = None if append is None else _signed_storage(append.to(x.dtype))
+        return torch.diff(_signed_storage(x), dim=axis, n=n, prepend=before, append=after).view(x.dtype)
     return torch.diff(x, dim=axis, n=n, prepend=prepend, append=append)
 
 
