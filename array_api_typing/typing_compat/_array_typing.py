@@ -1,6 +1,6 @@
 from typing import Protocol, TypeVar, Optional, Any, Tuple, Union, Type
 from typing_extensions import deprecated
-from array_api_typing.typing_2024_12._array_typing import SetIndex, GetIndex, Array as ArrayAPI202412Array, Device, DType, PyCapsule, SupportsDLPack
+from array_api_typing.typing_2025_12._array_typing import SetIndex, GetIndex, Array as ArrayAPI202512Array, Device, DType, PyCapsule, SupportsDLPack
 
 __all__ = [
     "SetIndex",
@@ -12,7 +12,7 @@ __all__ = [
     "Device",
 ]
 
-class Array(ArrayAPI202412Array, Protocol):
+class Array(ArrayAPI202512Array, Protocol):
     @property
     @deprecated(
         "Some array libraries either do not have the device attribute or include it with an incompatible API. Use array_api_namespace.device() instead.",

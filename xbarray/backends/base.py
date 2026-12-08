@@ -34,10 +34,12 @@ __all__ = [
     "ArrayAPIGetIndex",
 ]
 
-BArrayType = TypeVar("BArrayType", covariant=True, bound=ArrayAPIArray)
-BDeviceType = TypeVar("BDeviceType", covariant=True, bound=ArrayAPIDevice)
-BDtypeType = TypeVar("BDtypeType", covariant=True, bound=ArrayAPIDType)
-BRNGType = TypeVar("BRNGType", covariant=True)
+# Concrete framework tensors need not implement the array-object protocol;
+# the ComputeBackend namespace adapts those differences.
+BArrayType = TypeVar("BArrayType")
+BDeviceType = TypeVar("BDeviceType")
+BDtypeType = TypeVar("BDtypeType")
+BRNGType = TypeVar("BRNGType")
 class RNGBackend(Protocol[BArrayType, BDeviceType, BDtypeType, BRNGType]):
     @abc.abstractmethod
     def random_number_generator(
