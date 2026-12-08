@@ -107,14 +107,21 @@ def test_complete_for_declared_2025_12_namespaces(backend):
     assert isinstance(backend.broadcast_arrays(x, x), tuple)
     assert isinstance(backend.__array_namespace_info__().devices(), tuple)
 
+
+def test_legacy_public_api_superset(backend):
     snapshots = Path(__file__).resolve().parents[1] / "scripts/array_api_gate/api-v1.1.0.json"
     old = json.loads(snapshots.read_text())
     name = backend.simplified_name
     expected = set(old[name])
-    if f"{name}_native" in old:
-        framework = importlib.import_module("torch" if name == "pytorch" else name)
-        version = ".".join(framework.__version__.split(".")[:2])
-        expected.update(old[f"{name}_native"].get(version, ()))
+    if name == "numpy":
+        # Native optional aliases can disappear at different minor releases.
+        # Require those v1.1.0 exported whenever this NumPy still provides them.
+        native = importlib.import_module("numpy")
+        expected.update(set(old["numpy_native"]) & set(dir(native)))
+    elif name == "pytorch":
+        native = importlib.import_module("torch")
+        version = ".".join(native.__version__.split(".")[:2])
+        expected.update(old["pytorch_native"].get(version, ()))
     missing = sorted(expected - set(dir(backend)))
     assert not missing, f"{name} removed v1.1.0 names: {missing}"
 

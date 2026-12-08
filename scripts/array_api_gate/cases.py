@@ -1,5 +1,25 @@
 """Deterministic valid inputs for the torch Array API release gate."""
 
+# Contract independent of build_cases: losing even all variants for one name
+# must be reported, not inferred as "this operation doesn't support scalars".
+_BINARY_SCALARS = """
+add atan2 bitwise_and bitwise_left_shift bitwise_or bitwise_right_shift bitwise_xor
+copysign divide equal floor_divide greater greater_equal hypot less less_equal
+logaddexp logical_and logical_or logical_xor maximum minimum multiply nextafter
+not_equal pow remainder subtract isin result_type
+""".split()
+REQUIRED_VARIANTS = {
+    **{name: {"A,A", "A,py", "py,A", "A,0d"} for name in _BINARY_SCALARS},
+    "searchsorted": {"A,A", "A,py", "A,0d", "sorter"},
+    "where": {"A,A", "A,py", "py,A", "A,0d", "py,py"},
+    "clip": {"py,py", "None,py", "A,py", "py,A", "py,0d", "A,A", "int py,py", "None,None"},
+    "asarray": {"tensor", "tensor,copy", "tensor,dtype", "py scalar", "py list"},
+}
+
+
+def metadata(x):
+    return x.shape, x.dtype, x.device
+
 
 def build_cases(dev):
     import torch
@@ -96,8 +116,8 @@ def build_cases(dev):
     add("asarray", lambda xp, T: xp.asarray(T["f"], dtype=xp.float64), "tensor,dtype")
     add("asarray", lambda xp, T: xp.asarray(1.5, device=dev), "py scalar")
     add("asarray", lambda xp, T: xp.asarray([1.0, 2.0], device=dev), "py list")
-    add("empty", lambda xp, T: xp.empty((3, 4), device=dev).shape)
-    add("empty_like", lambda xp, T: xp.empty_like(T["f"]).shape)
+    add("empty", lambda xp, T: metadata(xp.empty((3, 4), device=dev)))
+    add("empty_like", lambda xp, T: metadata(xp.empty_like(T["f"])))
     add("eye", lambda xp, T: xp.eye(3, 4, k=1, device=dev))
     add("from_dlpack", lambda xp, T: xp.from_dlpack(T["f"]))
     add("full", lambda xp, T: xp.full((3, 4), 2.0, device=dev))
@@ -121,6 +141,8 @@ def build_cases(dev):
     add("isdtype", lambda xp, T: xp.isdtype(xp.float32, "real floating"))
     add("result_type", lambda xp, T: xp.result_type(T["i"], T["f"]), "A,A")
     add("result_type", lambda xp, T: xp.result_type(T["f"], 1.0), "A,py")
+    add("result_type", lambda xp, T: xp.result_type(1.0, T["f"]), "py,A")
+    add("result_type", lambda xp, T: xp.result_type(T["f"], T["s0"]), "A,0d")
     add("result_type", lambda xp, T: xp.result_type(xp.uint8, xp.int8), "dtypes")
     add("result_type", lambda xp, T: xp.result_type(T["s0"], T["i"]), "0d,A")
 
@@ -245,10 +267,14 @@ def build_cases(dev):
                    torch.tensor([[False, True, True], [False, False, True]], device=dev),
                    torch.tensor([-1, 0], device=dev), T["s0"],
                    torch.tensor([2., 3., 4.], device=dev), torch.arange(3, device=dev), T["sb0"])
+    T["partition_input"] = torch.tensor([[2., 3., 1.], [8., 4., 6.]], device=dev)
     for label, call in extras(dev).items():
         api = ".".join(label.split(".")[:2]) if label.startswith("at.") else label.split(".")[0]
         if label.startswith("at.") or "." in label or not any(name == api for _, name, _, _ in C):
-            add(api, lambda xp, T, fn=call: fn(xp, *T["extras"]), cid="extra." + label)
+            if label in {"partition", "argpartition"}:
+                add(api, lambda xp, T, fn=call: fn(xp, T["partition_input"]), cid="extra." + label)
+            else:
+                add(api, lambda xp, T, fn=call: fn(xp, *T["extras"]), cid="extra." + label)
     add("random.uniform", lambda xp, T: xp.random.random_uniform((8,), rng=T["rng"], low=100., high=101.)[1])
     add("random.normal", lambda xp, T: xp.random.random_normal((8,), rng=T["rng"], mean=2., std=.5)[1])
     add("random.exponential", lambda xp, T: xp.random.random_exponential((8,), rng=T["rng"], lambd=2.)[1])

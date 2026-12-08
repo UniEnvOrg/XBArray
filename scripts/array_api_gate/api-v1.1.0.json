@@ -2264,12 +2264,9 @@
       "typing_extensions"
     ]
   },
-  "numpy_native": {
-    "2.3": [
-      "in1d",
-      "row_stack",
-      "trapz"
-    ],
-    "2.5": []
-  }
+  "numpy_native": [
+    "in1d",
+    "row_stack",
+    "trapz"
+  ]
 }

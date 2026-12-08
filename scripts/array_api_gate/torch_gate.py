@@ -13,13 +13,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import NamedTuple
 
-from cases import build_cases
+from cases import REQUIRED_VARIANTS, build_cases
 
 # Exact case IDs. No capture for any solver which checks its status, or for
 # genuinely data-dependent sizes. Count driver waits as well as runtime waits.
 KNOWN_SYNC = {
-    "asarray[py list]": (1, "host sequence staging; compilation also has a host input"),
     "nonzero": (1, "read output length"),
     "unique_all": (1, "read output length"),
     "unique_counts": (1, "read output length"),
@@ -34,17 +34,20 @@ KNOWN_SYNC = {
     "linalg.eigvals": (42, "native solver and staging for the same batch as eig"),
     "linalg.eigh": (1, "cuSOLVER status read"),
     "linalg.eigvalsh": (1, "cuSOLVER status read"),
-    "linalg.svd": (2, "cuSOLVER status read"),
-    "linalg.svdvals": (2, "cuSOLVER status read"),
-    "linalg.pinv": (2, "cuSOLVER status read"),
-    "linalg.matrix_rank": (2, "cuSOLVER status read"),
-    "linalg.matrix_norm[spectral]": (2, "cuSOLVER status read via svdvals"),
+    "linalg.svd": (3, "one pageable device-to-host copy and two cuSOLVER waits"),
+    "linalg.svdvals": (3, "pageable copy and cuSOLVER waits"),
+    "linalg.pinv": (3, "pageable copy and cuSOLVER waits"),
+    "linalg.matrix_rank": (3, "pageable copy and cuSOLVER waits"),
+    "linalg.matrix_norm[spectral]": (3, "pageable copy and cuSOLVER waits via svdvals"),
 }
 HOST_ONLY = {
     "from_dlpack": "capsule interop",
     "info.devices": "enumerates devices on the host",
     "extra.abbreviate_array": "conditional host scalar output",
 }
+
+# Host sequence staging compiles but is not capturable. Neither list exempts sync checks.
+CAPTURE_ONLY_EXCLUSIONS = {"asarray[py list]"}
 
 RANDOM = frozenset(f"random.{n}" for n in ("uniform", "normal", "exponential", "geometric", "discrete_uniform", "permutation"))
 
@@ -60,14 +63,13 @@ def required_names(xpx):
 
 def check_registry(cases, xpx):
     ids = [label for label, _, _, _ in cases]
-    # A binary API with the first standard form must cover all scalar forms.
-    scalar_cases = {api: {variant for _, name, variant, _ in cases if api == name}
-                    for _, api, variant, _ in cases if variant == "py,A" and api not in {"clip", "where"}}
-    assert all({"A,A", "A,py", "py,A", "A,0d"} <= variants for variants in scalar_cases.values())
+    for api, variants in REQUIRED_VARIANTS.items():
+        missing = variants - {variant for _, name, variant, _ in cases if api == name}
+        assert not missing, f"{api}: missing variants {sorted(missing)}"
     assert len(ids) == len(set(ids)), "duplicate registry case"
     missing = required_names(xpx) - {api for _, api, _, _ in cases}
     assert not missing, f"missing coverage: {sorted(missing)}"
-    assert (KNOWN_SYNC.keys() | HOST_ONLY.keys()) <= set(ids), "obsolete gate exception"
+    assert (KNOWN_SYNC.keys() | HOST_ONLY.keys() | CAPTURE_ONLY_EXCLUSIONS) <= set(ids), "obsolete gate exception"
 
 
 def assert_equal(torch, actual, expected):
@@ -88,12 +90,11 @@ def assert_equal(torch, actual, expected):
         assert actual == expected, (actual, expected)
 
 
-def compat_extras(compat, xpx, xp):
+def compat_extras(compat, xpx):
     attrs = {name: partial(getattr(xpx, name), xp=compat)
              for name in xpx.__all__ if name not in {"at", "testing", "__version__", "default_dtype"}}
     attrs["at"] = xpx.at
     attrs["default_dtype"] = partial(xpx.default_dtype, compat)
-    attrs.update({n: getattr(xp, n) for n in ("pad_dim", "abbreviate_array", "map_fn_over_arrays", "map_fn_over_arrays_ex")})
     return SimpleNamespace(**attrs)
 
 
@@ -152,7 +153,28 @@ def check_random(torch, mode, label, inputs, call):
         return
 
 
-def reference(torch, xp, compat, xpx, extras, label, fn, inputs):
+class UniqueAll(NamedTuple):
+    values: object
+    indices: object
+    inverse_indices: object
+    counts: object
+
+
+def assert_partition(torch, actual, x, *, indices):
+    if indices:
+        assert actual.dtype == torch.int64 and actual.device == x.device and actual.shape == x.shape
+        order = torch.arange(x.shape[-1], device=x.device).expand(x.shape)
+        torch.testing.assert_close(actual.sort(dim=-1).values, order)
+        actual = torch.gather(x, -1, actual)
+    # The order within either side of kth=1 is unspecified.
+    kth = 1
+    expected = x.sort(dim=-1).values
+    assert_equal(torch, actual[..., kth], expected[..., kth])
+    for part in (slice(None, kth), slice(kth + 1, None)):
+        assert_equal(torch, actual[..., part].sort(dim=-1).values, expected[..., part])
+
+
+def reference(torch, compat, extras, label, fn, inputs):
     # Independent formulas where the baseline lacks support or intentionally
     # differs. This is not a blanket xfail for compat exceptions.
     if label == "vecdot[int]":
@@ -162,7 +184,7 @@ def reference(torch, xp, compat, xpx, extras, label, fn, inputs):
         i = inputs["i"]
         values, inverse, counts = torch.unique(i.flatten(), return_inverse=True, return_counts=True)
         indices = torch.stack([(i.flatten() == value).nonzero()[0, 0] for value in values])
-        return xp.unique_all(i)._replace(values=values, indices=indices, inverse_indices=inverse.view(i.shape), counts=counts)
+        return UniqueAll(values, indices, inverse.view(i.shape), counts)
     if label == "nonzero[static-size]":
         indices = compat.nonzero(inputs["b"])
         return tuple(torch.nn.functional.pad(i, (0, 20 - i.numel()), value=-2) for i in indices)
@@ -172,15 +194,20 @@ def reference(torch, xp, compat, xpx, extras, label, fn, inputs):
         return torch.searchsorted(inputs["v"], .5)
     if label == "__array_api_version__":
         return "2025.12"
-    if label in {"extra.cov", "extra.cov.weighted", "extra.partition", "extra.argpartition"}:
+    if label.startswith("extra."):
         a, *_, j, _ = inputs["extras"]
         if label == "extra.cov":
             return torch.cov(a.double())
         if label == "extra.cov.weighted":
             return torch.cov(a.double(), fweights=j + 1, aweights=(a[0] + 2).double())
-        if label == "extra.partition":
-            return torch.sort(a, stable=True).values  # sample rows are already ordered
-        return torch.argsort(a, stable=True)
+        if label == "extra.pad_dim":
+            return torch.nn.functional.pad(a, (0, 2), value=4.0)
+        if label == "extra.abbreviate_array":
+            return 0.0
+        if label == "extra.map_fn_over_arrays":
+            return {"i": (torch.square(a), "a")}
+        if label == "extra.map_fn_over_arrays_ex":
+            return {"i": torch.add(a, a)}
     return fn(extras if label.startswith("extra.") else compat, inputs)
 
 
@@ -196,10 +223,24 @@ def wait_count(torch, call):
         prof.export_chrome_trace(str(path))
         events = json.loads(path.read_text())["traceEvents"]
     mark = next(i for i in events if i.get("ph") == "X" and i["name"] == "array_api_gate")
-    return result, Counter(i["name"] for i in events if i.get("ph") == "X"
-                           and i.get("cat") in ("cuda_runtime", "cuda_driver")
-                           and mark["ts"] <= i["ts"] < mark["ts"] + mark["dur"]
-                           and "synchron" in i["name"].lower())
+    calls = [i for i in events if i.get("ph") == "X" and i.get("cat") in ("cuda_runtime", "cuda_driver")
+             and mark["ts"] <= i["ts"] < mark["ts"] + mark["dur"]]
+    # A kernel may copy to pageable host memory before the runtime returns,
+    # even when the API name says Async. Correlate the activity with its host
+    # call, not its GPU timestamp, and count each transfer only once.
+    pageable_dtoh = {i.get("args", {}).get("correlation") for i in events if i.get("cat") == "gpu_memcpy"
+                     and "DtoH" in i["name"] and "Pageable" in i["name"]}
+    return result, Counter(i["name"] for i in calls if is_blocking(i, pageable_dtoh))
+
+
+def is_blocking(call, pageable_dtoh):
+    name = call["name"].lower()
+    if "synchron" in name and "async" not in name:
+        return True
+    if name.startswith(("cudamemcpy", "cumemcpy")):
+        correlation = call.get("args", {}).get("correlation")
+        return "async" not in name or (correlation is not None and correlation in pageable_dtoh)
+    return False
 
 
 def worker(args):
@@ -212,10 +253,8 @@ def worker(args):
         raise RuntimeError("CUDA required for this shard")
     inputs, cases = build_cases(args.device)
     check_registry(cases, xpx)
-    reference_extras = compat_extras(compat, xpx, xp)
-    for num, (label, _, _, fn) in enumerate(cases):
-        if num % args.shards != args.shard or args.only and label not in args.only:
-            continue
+    reference_extras = compat_extras(compat, xpx)
+    for label, _, _, fn in select_cases(args, cases, args.shard):
         print(f"{args.mode} {label}", flush=True)
 
         def call(arrays):
@@ -226,35 +265,46 @@ def worker(args):
             continue
         expected = call(inputs)
         if args.mode == "parity":
-            ref = reference(torch, xp, compat, xpx, reference_extras, label, fn, inputs)
-            assert_equal(torch, expected, ref)
+            if label in {"extra.partition", "extra.argpartition"}:
+                assert_partition(torch, expected, inputs["partition_input"], indices=label == "extra.argpartition")
+            else:
+                ref = reference(torch, compat, reference_extras, label, fn, inputs)
+                assert_equal(torch, expected, ref)
         elif args.mode == "capture":
-            if label not in KNOWN_SYNC and label not in HOST_ONLY:
-                torch.cuda.synchronize()
-                graph = torch.cuda.CUDAGraph()
-                with torch.cuda.graph(graph):
-                    actual = call(inputs)
-                graph.replay()
-                assert_equal(torch, actual, expected)
+            torch.cuda.synchronize()
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                actual = call(inputs)
+            graph.replay()
+            assert_equal(torch, actual, expected)
         elif args.mode == "sync":
-            if label not in HOST_ONLY or label in KNOWN_SYNC:
-                if label not in KNOWN_SYNC:
-                    mode = torch.cuda.get_sync_debug_mode()
-                    try:
-                        torch.cuda.set_sync_debug_mode("error")
-                        actual = call(inputs)
-                    finally:
-                        torch.cuda.set_sync_debug_mode(mode)
-                    assert_equal(torch, actual, expected)
-                actual, waits = wait_count(torch, lambda: call(inputs))
+            if label not in KNOWN_SYNC:
+                mode = torch.cuda.get_sync_debug_mode()
+                try:
+                    torch.cuda.set_sync_debug_mode("error")
+                    actual = call(inputs)
+                finally:
+                    torch.cuda.set_sync_debug_mode(mode)
                 assert_equal(torch, actual, expected)
-                limit = KNOWN_SYNC.get(label, (0, "fixed shape"))[0]
-                assert waits.total() <= limit, f"{label}: {dict(waits)} exceeds {limit}"
-        elif label not in HOST_ONLY:
+            actual, waits = wait_count(torch, lambda: call(inputs))
+            assert_equal(torch, actual, expected)
+            limit = KNOWN_SYNC.get(label, (0, "fixed shape"))[0]
+            assert waits.total() <= limit, f"{label}: {dict(waits)} exceeds {limit}"
+        else:
             torch._dynamo.reset()
             with torch._dynamo.config.patch(capture_dynamic_output_shape_ops=True):
                 compiled = torch.compile(call, fullgraph=True, backend="inductor")
                 assert_equal(torch, compiled(inputs), expected)
+
+
+def select_cases(args, cases, shard):
+    excluded = set()
+    if args.mode == "compile":
+        excluded = HOST_ONLY.keys() | RANDOM
+    elif args.mode == "capture":
+        excluded = HOST_ONLY.keys() | KNOWN_SYNC.keys() | CAPTURE_ONLY_EXCLUSIONS
+    return [case for i, case in enumerate(cases) if i % args.shards == shard
+            and case[0] not in excluded and (args.only is None or case[0] in args.only)]
 
 
 def main():
@@ -267,11 +317,23 @@ def main():
     args = parser.parse_args()
     if args.mode in ("sync", "capture") and args.device != "cuda":
         parser.error("CUDA is required for sync and capture")
+    if args.shards < 1 or (args.shard is not None and not 0 <= args.shard < args.shards):
+        parser.error("require --shards >= 1 and 0 <= --shard < --shards")
+    _, cases = build_cases("cpu")
+    if args.shards > len(cases):
+        parser.error("more shards than cases")
+    if args.only is not None:
+        unknown = set(args.only) - {case[0] for case in cases}
+        if not args.only or unknown:
+            parser.error(f"--only must name registry cases (unknown: {sorted(unknown)})")
+    shards = [n for n in range(args.shards) if select_cases(args, cases, n)]
+    if not shards or (args.shard is not None and args.shard not in shards):
+        parser.error("no cases selected for this mode/shard")
     if args.shard is not None:
         worker(args)
     else:
         code = 0
-        for shard in range(args.shards):
+        for shard in shards:
             cmd = [sys.executable, __file__, *sys.argv[1:], "--shard", str(shard)]
             status = subprocess.run(cmd).returncode
             code = code or int(status != 0)

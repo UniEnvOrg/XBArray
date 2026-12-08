@@ -15,11 +15,14 @@ python scripts/array_api_gate/torch_gate.py capture cuda --shards 12
 ```
 
 Each shard is a separate process. The sync gate uses sync-debug and counts
-actual CUPTI/driver waits in the scoped call, excluding the profiler's own
-shutdown synchronization. The `KNOWN_SYNC` bounds apply to the concrete registry
-inputs, particularly for solvers (e.g. 53 `eig` and 42 `eigvals` waits for two
-3×3 matrices on the measured Torch versions). Changing matrix sizes or upstream
-solver software can change those counts. CUDA RNG tests compare the streams and
+CUPTI/driver waits and blocking copies in the scoped call, including DtoH
+copies to pageable memory, excluding the profiler's own shutdown synchronization.
+The same-device `from_dlpack` case runs in sync mode (but not compile or capture).
+The `KNOWN_SYNC` bounds apply to the concrete registry inputs, particularly for
+solvers (e.g. 53 `eig` and 42 `eigvals` waits for two 3×3 matrices on the measured
+Torch versions; SVD cases also count a pageable copy in addition to two solver
+waits). Changing matrix sizes or upstream solver software can change those counts.
+CUDA RNG tests compare the streams and
 exercise repeated replay, not compilation of a `torch.Generator`.
 
 For the external conformance suite, clone the [upstream repo][suite], check out
@@ -38,15 +41,27 @@ read-only interpreter without overlaying its framework. Fix `CUDA_VISIBLE_DEVICE
 when necessary and limit `--jobs` on smaller machines. The gate uses **200
 Hypothesis examples** per upstream setting, the same seed, and a narrow hook for
 upstream `.example()` calls not controlled by that seed. It runs unmasked on both
-XBArray and the corresponding reference and checks the exact failed node IDs.
-An XBArray failure must be listed in the reasoned allowlist and also fail on the
-reference in the same cell. A subprocess crash or lost test coverage is not an
-xfail. On JAX CUDA only, the native-crashing `test_from_dlpack` is skipped in both
-runs; other DLPack cases still run.
+XBArray and the corresponding reference. Inherited pytest flags are cleared.
+Both fresh runs and `--check-reports` require the pinned node inventory once per
+mode, completed setup/call/teardown, and matching framework version, device,
+namespace and run settings. Recheck from the interpreter used for that cell.
+
+An XBArray failure must match an allowed **exception type and message head**,
+including every leaf of a Hypothesis exception group. The paired reference must
+also fail the node; the first failing example may differ (e.g. several native
+unsigned operations may fail before checking the result). Allowlist entries are
+scoped to CPU, CUDA, or both, and must be used in every applicable cell. A crash,
+setup or teardown error, unexpected skip, or lost coverage is not an xfail.
+Only JAX/JAXLIB 0.12.1 on CUDA gets the `test_from_dlpack` copy crash waiver;
+see `jax-cuda-skips.txt` for the native reproducer. Both modes still check a
+same-device CUDA round trip (`copy=False`) and run the other upstream DLPack cases.
 
 `api-v1.1.0.json` was captured with `dir()` from `v1.1.0` against NumPy 2.3.5/2.5.5,
-JAX 0.12.1, Torch 2.11.0+cu130 and Torch 2.14.1+cu130. The pytest namespace and
-lazy-backend files check those names, the protocol member surface, and the
-absence of `array_api_compat.torch` in a fresh XBArray Torch import.
+JAX 0.12.1, Torch 2.11.0+cu130 and Torch 2.14.1+cu130. The superset test runs
+independently of the namespace's advertised standard version. For optional NumPy
+aliases it checks the actual native namespace, so an alias retained by any minor
+(e.g. `row_stack` on 2.4) is still required. The pytest namespace and lazy-backend
+files also check protocol members and the absence of `array_api_compat.torch` in
+a fresh XBArray Torch import.
 
 [suite]: https://github.com/data-apis/array-api-tests
