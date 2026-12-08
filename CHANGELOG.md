@@ -4,8 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Load compute backends on demand. Importing `xbarray` or using the NumPy backend no longer imports PyTorch or JAX. `get_backend_from_tensor` only loads the backend for the provided array.
-- Wildcard imports from `xbarray` and `xbarray.backends` no longer bind the `numpy`, `pytorch` or `jax` backend modules. Import those modules by name or access them as attributes.
+## 1.1.0 (2026-12-08)
+
+- Load compute backends on demand. Importing `xbarray` does not import NumPy, PyTorch or JAX. Using NumPy does not import the other two frameworks, and `get_backend_from_tensor` loads only the backend for the provided array.
+- Note: wildcard imports from `xbarray` and `xbarray.backends` no longer bind the `numpy`, `pytorch` or `jax` backend modules. Explicit imports such as `from xbarray import numpy` and attribute access still work.
 
 ## 1.0.0 (2026-11-23)
 
