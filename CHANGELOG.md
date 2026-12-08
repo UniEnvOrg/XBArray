@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- XBArray owns its PyTorch Array API namespace. Scalar elementwise operations avoid blocking host-to-device copies. PyTorch `linalg.cholesky`, `inv`, `solve` and negative `matrix_power` do not synchronously check for singular or non-positive-definite inputs; results for such inputs are not guaranteed.
+
 - PyTorch `result_type` and `can_cast` now use the Array API promotion rules for defined standard dtype pairs without allocating tensors. For example, `result_type(uint16, int16)` is `int32`, and `can_cast(float64, float32)` is false. This changes dtype queries, not PyTorch arithmetic kernel support.
 
 - Standard Array API names take precedence over array-api-extra helpers. Positional `expand_dims(x, axis)` (including tuple axes) and `searchsorted(x, scalar)` now work on NumPy, PyTorch and JAX without removing the existing helper call forms. JAX `searchsorted` uses the default indexing dtype for both array and scalar queries.

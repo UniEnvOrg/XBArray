@@ -24,8 +24,9 @@ A backend's attributes come from four places.
 [Array API Standard](https://data-apis.org/array-api/latest/API_specification/index.html):
 array creation (`zeros`, `arange`, `asarray`, ...), element-wise math, `matmul`,
 `where`, `sort`, `argsort`, the `linalg` and `fft` extensions, dtype objects such as
-`float32`, and `__array_api_version__`. NumPy and PyTorch get these from
-`array_api_compat.numpy` and `array_api_compat.torch`. JAX uses `jax.numpy`, or
+`float32`, and `__array_api_version__`. NumPy gets these from `array_api_compat.numpy`.
+PyTorch uses XBArray's own namespace, built from native PyTorch functions and
+wrappers, without importing `array_api_compat.torch`. JAX uses `jax.numpy`, or
 `jax.experimental.array_api` on older JAX versions.
 
 **2. array-api-compat helpers.** `device(x)`, `to_device(x, device)`, `size(x)`,
@@ -47,6 +48,12 @@ and supported signed/unsigned pairs: `result_type(uint16, uint32)` is `uint32`,
 and `result_type(uint16, int16)` is `int32`. `can_cast` is true only if promotion
 yields the destination dtype for those pairs, so `can_cast(float64, float32)`
 is false. Dtype queries do not enable missing PyTorch arithmetic kernels.
+
+On CUDA, scalar elementwise operations either pass the Python scalar directly to
+PyTorch, use a CPU scalar passed by value, or fill a scalar tensor on the device.
+`linalg.cholesky`, `inv`, `solve`, and negative `matrix_power` do not synchronously
+check whether their inputs are positive definite or invertible. Invalid inputs may
+produce non-finite or otherwise invalid results rather than raising.
 
 **Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
 for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype

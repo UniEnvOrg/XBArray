@@ -22,8 +22,12 @@ def _expand_dims(native, namespace):
     return expand_dims
 
 
+def _is_torch(namespace):
+    return is_torch_namespace(namespace) or getattr(namespace, "simplified_name", None) == "pytorch"
+
+
 def _searchsorted(native, namespace):
-    batch_fallback = not is_torch_namespace(namespace)
+    batch_fallback = not _is_torch(namespace)
     normalize_indices = is_jax_namespace(namespace)
 
     def searchsorted(x1, x2, /, *, side="left", sorter=None, xp=_UNSET, **kwargs):
@@ -46,9 +50,10 @@ def _searchsorted(native, namespace):
 def _isin(native, namespace):
     def isin(x1, x2, /, *, invert=False, assume_unique=False, kind=None, xp=_UNSET, **kwargs):
         """Check membership, with the helper's optional kind and xp arguments."""
-        if kind is not None or xp is not _UNSET:
-            return _extra.isin(x1, x2, invert=invert, assume_unique=assume_unique,
-                               kind=kind, xp=namespace if xp is _UNSET else xp)
+        if xp is not _UNSET and xp is not namespace:
+            return _extra.isin(x1, x2, invert=invert, assume_unique=assume_unique, kind=kind, xp=xp)
+        if kind is not None and not _is_torch(namespace):
+            return _extra.isin(x1, x2, invert=invert, assume_unique=assume_unique, kind=kind, xp=namespace)
         return native(x1, x2, invert=invert, assume_unique=assume_unique, **kwargs)
 
     return isin

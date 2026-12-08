@@ -54,6 +54,25 @@ def test_numpy_only_does_not_import_optional_frameworks():
     """)
 
 
+def test_torch_namespace_does_not_import_compat_torch():
+    pytest.importorskip("torch")
+    _run_in_fresh_python("""
+        import sys
+        import torch
+        from xbarray.backends.pytorch import PyTorchComputeBackend as xp
+
+        assert "array_api_compat.torch" not in sys.modules
+        assert xp.abs is torch.abs
+        assert xp.fft.fft is torch.fft.fft
+        assert xp.linalg.det is torch.linalg.det
+        assert xp.minimum(torch.ones(2), 0.5).tolist() == [0.5, 0.5]
+        assert xp.pad_dim(torch.ones(1), 0, 2).tolist() == [1.0, 0.0]
+        with torch.device("meta"):
+            assert xp.__array_namespace_info__().default_device() == xp.zeros(1).device
+        assert "array_api_compat.torch" not in sys.modules
+    """)
+
+
 def test_discover_and_access_backends_without_explicit_import():
     _run_in_fresh_python("""
         import sys
