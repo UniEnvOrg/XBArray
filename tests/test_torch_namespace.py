@@ -128,6 +128,13 @@ def test_unsigned_sort_search_and_membership(torch_namespaces, device, name):
     assert xp.less(middle, x).tolist() == [False, False, True]
     assert xp.greater_equal(x, q[:3]).tolist() == [True, False, True]
     assert xp.isin(q.repeat(300), x.repeat(100)).tolist() == [True, False, True, True] * 300
+    indices = torch.tensor([0, -1], dtype=torch.int32, device=device)
+    assert xp.take(x, indices).tolist() == [middle, high]
+    assert xp.take_along_axis(x, indices).tolist() == [middle, high]
+    assert xp.argmax(x).item() == 2 and xp.max(x).item() == high
+    assert xp.argmin(x).item() == 1 and xp.min(x).item() == 0
+    assert xp.count_nonzero(x).item() == 2
+    assert xp.where(xp.equal(x, 0), high, x).tolist() == [middle, high, high]
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])

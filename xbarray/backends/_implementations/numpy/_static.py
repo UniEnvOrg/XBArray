@@ -1,6 +1,8 @@
 """Fixed-size indexing extensions for the NumPy namespace."""
 from array_api_compat import numpy as _np
 
+from .._array_api._info import FInfo
+
 
 def nonzero(x, /, *, size=None, fill_value=0, **kwargs):
     """Nonzero coordinates, optionally truncated or padded to a static size."""
@@ -21,3 +23,9 @@ def repeat(x, repeats, /, *, axis=None, output_size=None):
     if output_size is not None and out.shape[axis if axis is not None else 0] != output_size:
         raise ValueError("output_size must match the total number of repeats")
     return out
+
+
+def finfo(type_, /):
+    info = _np.finfo(getattr(type_, "dtype", type_) if isinstance(type_, _np.ndarray) else type_)
+    return FInfo(int(info.bits), float(info.eps), float(info.max), float(info.min),
+                 float(info.smallest_normal), info.dtype, float(info.resolution))

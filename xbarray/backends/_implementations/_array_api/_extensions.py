@@ -68,7 +68,14 @@ def _broadcast_shapes(native, namespace):
         """Return the common broadcast shape, allowing unknown dimensions."""
         if not any(_unknown_dim(dim) for shape in shapes for dim in shape):
             broadcast = native if xp is None or xp is namespace else xp.broadcast_shapes
-            return broadcast(*shapes)
+            try:
+                return broadcast(*shapes)
+            except RuntimeError as exc:
+                # torch.broadcast_shapes reports incompatible dimensions as
+                # RuntimeError; the Array API recommends ValueError.
+                if not _is_torch(namespace):
+                    raise
+                raise ValueError(str(exc)) from exc
         # Unknown dimensions are an optional Array API extension. Match the
         # old helper without its deprecated, graph-breaking warning path.
         rank = max(map(len, shapes))

@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import wraps as _wraps
 from builtins import all as _builtin_all, any as _builtin_any
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 import math
 
 import numpy as _np
@@ -13,10 +13,11 @@ import torch
 from array_api_compat._internal import get_xp
 from array_api_compat.common import _aliases
 from array_api_compat.common._typing import NestedSequence, SupportsBufferProtocol
+from .._array_api._info import FInfo as _FInfo
 from ._typing import ARRAY_TYPE as Array, DEVICE_TYPE as Device, DTYPE_TYPE as DType
 
 from ._dtypes import (
-    _PY_SCALARS as _py_scalars, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type,
+    _PY_SCALARS as _py_scalars, _COMPLEX, _REAL, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type,
 )
 
 _int_dtypes = frozenset((*_SIGNED, *_UNSIGNED))
@@ -94,6 +95,17 @@ def _unsigned_order(x, dtype):
     x = x.to(torch.int64)
     # uint64 -> int64 preserves bits; flipping the high bit preserves order.
     return x ^ -(1 << 63) if dtype == torch.uint64 else x
+
+
+def _restore_unsigned_order(x, dtype):
+    return (x ^ -(1 << 63) if dtype == torch.uint64 else x).to(dtype)
+
+
+def _signed_storage(x):
+    # Same-width view: rearranging elements does not depend on their signs.
+    if x.dtype in _WIDE_UINT:
+        return x.view(_SIGNED[_UNSIGNED.index(x.dtype)])
+    return x
 
 
 def _search_keys(x1, sorter):
@@ -314,19 +326,98 @@ def max(x: Array, /, *, axis: int | tuple[int, ...] | None = None, keepdims: boo
     # https://github.com/pytorch/pytorch/issues/29137
     if axis == ():
         return torch.clone(x)
+    if x.dtype in _WIDE_UINT:
+        return _restore_unsigned_order(torch.amax(_unsigned_order(x, x.dtype), axis, keepdims=keepdims), x.dtype)
     return torch.amax(x, axis, keepdims=keepdims)
 
 def min(x: Array, /, *, axis: int | tuple[int, ...] |None = None, keepdims: bool = False) -> Array:
     # https://github.com/pytorch/pytorch/issues/29137
     if axis == ():
         return torch.clone(x)
+    if x.dtype in _WIDE_UINT:
+        return _restore_unsigned_order(torch.amin(_unsigned_order(x, x.dtype), axis, keepdims=keepdims), x.dtype)
     return torch.amin(x, axis, keepdims=keepdims)
 
+def argmax(x, /, *, axis=None, keepdims=False, **kwargs):
+    if x.dtype in _WIDE_UINT:
+        x = _unsigned_order(x, x.dtype)
+    return torch.argmax(x, dim=axis, keepdim=keepdims, **kwargs)
+
+
+def argmin(x, /, *, axis=None, keepdims=False, **kwargs):
+    if x.dtype in _WIDE_UINT:
+        x = _unsigned_order(x, x.dtype)
+    return torch.argmin(x, dim=axis, keepdim=keepdims, **kwargs)
+
+
 unstack = get_xp(torch)(_aliases.unstack)
-cumulative_sum = get_xp(torch)(_aliases.cumulative_sum)
-cumulative_prod = get_xp(torch)(_aliases.cumulative_prod)
-finfo = get_xp(torch)(_aliases.finfo)
-iinfo = get_xp(torch)(_aliases.iinfo)
+
+
+def _cumulative(op, initial, x, axis, dtype, include_initial, kwargs):
+    if axis is None:
+        if x.ndim > 1:
+            raise ValueError("axis must be specified for more than one dimension")
+        axis = 0
+    result_dtype = _unsigned_reduction_dtype(x, dtype)
+    if result_dtype is not None:
+        # Signed int64 accumulation is exact modulo the output width.
+        out = kwargs.pop("out", None)
+        result = op(x, dim=axis, dtype=torch.int64, **kwargs)
+    else:
+        out = None
+        result = op(x, dim=axis, dtype=dtype, **kwargs)
+    if include_initial:
+        shape = list(x.shape)
+        shape[axis] = 1
+        pad = torch.full(shape, initial, dtype=result.dtype, device=x.device)
+        result = torch.cat((pad, result), dim=axis)
+    if result_dtype is not None:
+        result = result.to(result_dtype)
+        if out is not None:
+            out.copy_(result.narrow(axis, int(include_initial), x.shape[axis]))
+            return result if include_initial else out
+    return result
+
+
+def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False, **kwargs):
+    return _cumulative(torch.cumsum, 0, x, axis, dtype, include_initial, kwargs)
+
+
+def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False, **kwargs):
+    return _cumulative(torch.cumprod, 1, x, axis, dtype, include_initial, kwargs)
+
+
+class _IInfo(NamedTuple):
+    bits: int
+    max: int
+    min: int
+    dtype: DType
+
+
+# Torch exposes .dtype as a string, not a dtype object. The metadata table
+# also keeps this query out of traced code, where torch.finfo is opaque.
+_FLOAT_INFO = {d: _FInfo(i.bits, i.eps, i.max, i.min, i.smallest_normal,
+                          getattr(torch, i.dtype, d), i.resolution)
+               for d in (*_COMPLEX, *_REAL, torch.float16, torch.bfloat16, torch.complex32)
+               for i in (torch.finfo(d),)}
+_INT_INFO = {d: _IInfo(i.bits, i.max, i.min, d)
+             for d in _int_dtypes for i in (torch.iinfo(d),)}
+
+
+def finfo(type_, /):
+    dtype = type_.dtype if isinstance(type_, torch.Tensor) else type_
+    if dtype in _FLOAT_INFO:
+        return _FLOAT_INFO[dtype]
+    info = torch.finfo(dtype)
+    return _FInfo(info.bits, info.eps, info.max, info.min, info.smallest_normal, getattr(torch, info.dtype, dtype), info.resolution)
+
+
+def iinfo(type_, /):
+    dtype = type_.dtype if isinstance(type_, torch.Tensor) else type_
+    if dtype in _INT_INFO:
+        return _INT_INFO[dtype]
+    info = torch.iinfo(dtype)
+    return _IInfo(info.bits, info.max, info.min, dtype)
 
 
 # torch.sort also returns a tuple
@@ -345,10 +436,7 @@ def sort(
         return torch.sort(x, dim=axis, descending=descending, stable=stable, **kwargs).values
     out = kwargs.pop("out", None)
     result = torch.sort(_unsigned_order(x, dtype), dim=axis, descending=descending, stable=stable, **kwargs)
-    values = result.values
-    if dtype == torch.uint64:
-        values = values ^ -(1 << 63)
-    values = values.to(dtype)
+    values = _restore_unsigned_order(result.values, dtype)
     if out is not None:
         out[0].copy_(values)
         out[1].copy_(result.indices)
@@ -414,6 +502,19 @@ def _reduce_multiple_axes(f, x, axis, keepdims=False, **kwargs):
     return out
 
 
+def _unsigned_reduction_dtype(x, dtype):
+    # uint8's explicit dtype has native kernels, but defaults to uint64.
+    if dtype is None:
+        return torch.uint64 if x.dtype in _UNSIGNED else None
+    return dtype if dtype in _WIDE_UINT else None
+
+
+def _unsigned_reduction(op, x, axis, result_dtype, keepdims, kwargs):
+    out = kwargs.pop("out", None)
+    result = op(x, axis=axis, dtype=torch.int64, keepdims=keepdims, **kwargs).to(result_dtype)
+    return result if out is None else out.copy_(result)
+
+
 def _sum_prod_no_axis(x: Array, dtype: DType | None) -> Array:
     """
     Implements `sum(..., axis=())` and `prod(..., axis=())`.
@@ -423,10 +524,7 @@ def _sum_prod_no_axis(x: Array, dtype: DType | None) -> Array:
     if dtype is not None:
         return x.clone() if dtype == x.dtype else x.to(dtype)
 
-    # We can't upcast uint8 according to the spec because there is no
-    # torch.uint64, so at least upcast to int64 which is what prod does
-    # when axis=None.
-    if x.dtype in (torch.uint8, torch.int8, torch.int16, torch.int32):
+    if x.dtype in (torch.bool, torch.int8, torch.int16, torch.int32):
         return x.to(torch.int64)
 
     return x.clone()
@@ -440,6 +538,9 @@ def prod(x: Array,
          keepdims: bool = False,
          **kwargs: object) -> Array:
 
+    result_dtype = _unsigned_reduction_dtype(x, dtype)
+    if result_dtype is not None:
+        return _unsigned_reduction(prod, x, axis, result_dtype, keepdims, kwargs)
     if axis == ():
         return _sum_prod_no_axis(x, dtype)
     # torch.prod doesn't support multiple axes
@@ -464,6 +565,9 @@ def sum(x: Array,
          keepdims: bool = False,
          **kwargs: object) -> Array:
 
+    result_dtype = _unsigned_reduction_dtype(x, dtype)
+    if result_dtype is not None:
+        return _unsigned_reduction(sum, x, axis, result_dtype, keepdims, kwargs)
     if axis == ():
         return _sum_prod_no_axis(x, dtype)
     if axis is None:
@@ -547,17 +651,6 @@ def std(x: Array,
         correction: float = 0.0,
         keepdims: bool = False,
         **kwargs: object) -> Array:
-    # Note, float correction is not supported
-    # https://github.com/pytorch/pytorch/issues/61492. We don't try to
-    # implement it here for now.
-
-    if isinstance(correction, float):
-        _correction = int(correction)
-        if correction != _correction:
-            raise NotImplementedError("float correction in torch std() is not yet supported")
-    else:
-        _correction = correction
-
     # https://github.com/pytorch/pytorch/issues/29137
     if axis == ():
         return torch.zeros_like(x)
@@ -566,10 +659,10 @@ def std(x: Array,
     if axis is None:
         # torch doesn't support keepdims with axis=None
         # (https://github.com/pytorch/pytorch/issues/71209)
-        res = torch.std(x, tuple(range(x.ndim)), correction=_correction, **kwargs)
+        res = torch.std(x, tuple(range(x.ndim)), correction=correction, **kwargs)
         res = _axis_none_keepdims(res, x.ndim, keepdims)
         return res
-    return torch.std(x, axis, correction=_correction, keepdims=keepdims, **kwargs)
+    return torch.std(x, axis, correction=correction, keepdims=keepdims, **kwargs)
 
 def var(x: Array,
         /,
@@ -578,13 +671,6 @@ def var(x: Array,
         correction: float = 0.0,
         keepdims: bool = False,
         **kwargs: object) -> Array:
-    # Note, float correction is not supported
-    # https://github.com/pytorch/pytorch/issues/61492. We don't try to
-    # implement it here for now.
-
-    # if isinstance(correction, float):
-    #     correction = int(correction)
-
     # https://github.com/pytorch/pytorch/issues/29137
     if axis == ():
         return torch.zeros_like(x)
@@ -642,17 +728,18 @@ def flip(x: Array, /, *, axis: int | tuple[int, ...] | None = None, **kwargs: ob
         axis = tuple(range(x.ndim))
     # torch.flip doesn't accept dim as an int but the method does
     # https://github.com/pytorch/pytorch/issues/18095
-    return x.flip(axis, **kwargs)
+    out = _signed_storage(x).flip(axis, **kwargs)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 def roll(x: Array, /, shift: int | tuple[int, ...], *, axis: int | tuple[int, ...] | None = None, **kwargs: object) -> Array:
-    return torch.roll(x, shift, axis, **kwargs)
+    out = torch.roll(_signed_storage(x), shift, axis, **kwargs)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 def nonzero(x: Array, /, *, size: int | None = None, fill_value: int = 0, **kwargs: object) -> tuple[Array, ...]:
     """Nonzero coordinates, optionally truncated or padded to a static size."""
     if x.ndim == 0:
         raise ValueError("nonzero() does not support zero-dimensional arrays")
-    if x.dtype in _WIDE_UINT:
-        x = x.to(torch.int64)
+    x = _signed_storage(x)
     if size is None:
         return torch.nonzero(x, as_tuple=True, **kwargs)
     return torch.nonzero_static(x, size=size, fill_value=fill_value, **kwargs).unbind(1)
@@ -679,6 +766,9 @@ def count_nonzero(
     axis: int | tuple[int, ...] | None = None,
     keepdims: bool = False,
 ) -> Array:
+    x = _signed_storage(x)
+    if axis == ():
+        return (x != 0).to(torch.int64)
     result = torch.count_nonzero(x, dim=axis)
     if keepdims:
         if isinstance(axis, int):
@@ -702,6 +792,16 @@ def repeat(x: Array, repeats: int | Array, /, *, axis: int | None = None, output
 
 
 def where(condition: Array, x1: Array | complex, x2: Array | complex, /) -> Array:
+    if getattr(x1, "dtype", None) in _WIDE_UINT or getattr(x2, "dtype", None) in _WIDE_UINT:
+        dtype = result_type(x1.dtype if isinstance(x1, torch.Tensor) else x1,
+                            x2.dtype if isinstance(x2, torch.Tensor) else x2)
+
+        def operand(x):
+            if isinstance(x, torch.Tensor):
+                return _signed_storage(x.to(dtype))
+            return _signed_storage(_fill_scalar(x, dtype, condition.device))
+
+        return torch.where(condition, operand(x1), operand(x2)).view(dtype)
     x1, x2 = _fix_promotion(x1, x2)
     return torch.where(condition, x1, x2)
 
@@ -817,10 +917,12 @@ def empty(shape: int | tuple[int, ...],
 # tril and triu do not call the keyword argument k
 
 def tril(x: Array, /, *, k: int = 0) -> Array:
-    return torch.tril(x, k)
+    out = torch.tril(_signed_storage(x), k)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 def triu(x: Array, /, *, k: int = 0) -> Array:
-    return torch.triu(x, k)
+    out = torch.triu(_signed_storage(x), k)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 # Functions that aren't in torch https://github.com/pytorch/pytorch/issues/58742
 def expand_dims(x: Array, /, axis: int | tuple[int, ...]) -> Array:
@@ -993,22 +1095,24 @@ def take(x: Array, indices: Array, /, *, axis: int | None = None, **kwargs: obje
         axis = 0
     # torch does not support negative indices,
     # see https://github.com/pytorch/pytorch/issues/146211
-    return torch.index_select(
-        x,
-        axis,
-        torch.where(indices < 0, indices + x.shape[axis], indices),
-        **kwargs
-    )
+    if indices.dtype not in (torch.int32, torch.int64):
+        indices = indices.to(torch.int64)
+    indices = torch.where(indices < 0, indices + x.shape[axis], indices)
+    if x.dtype in _WIDE_UINT:
+        out = kwargs.pop("out", None)
+        result = torch.index_select(_signed_storage(x), axis, indices, **kwargs).view(x.dtype)
+        return result if out is None else out.copy_(result)
+    return torch.index_select(x, axis, indices, **kwargs)
 
 
 def take_along_axis(x: Array, indices: Array, /, *, axis: int = -1) -> Array:
     # torch does not support negative indices,
     # see https://github.com/pytorch/pytorch/issues/146211
-    return torch.take_along_dim(
-        x,
-        torch.where(indices < 0, indices + x.shape[axis], indices),
-        dim=axis
-    )
+    indices = indices.to(torch.int64)
+    indices = torch.where(indices < 0, indices + x.shape[axis], indices)
+    if x.dtype in _WIDE_UINT:
+        return torch.take_along_dim(_signed_storage(x), indices, dim=axis).view(x.dtype)
+    return torch.take_along_dim(x, indices, dim=axis)
 
 
 def clip(
@@ -1071,8 +1175,7 @@ def _clip_unsigned(x, low, high, **kwargs):
         result = clip(x.to(torch.float64), low, high, **kwargs)
     else:
         result = clip(_unsigned_order(x, dtype), key(low), key(high), **kwargs)
-        if uint64:
-            result = result ^ -(1 << 63)
+        result = _restore_unsigned_order(result, dtype)
     result = result.to(dtype)
     return result if out is None else out.copy_(result)
 
@@ -1120,7 +1223,7 @@ __all__ = ['asarray', 'result_type', 'can_cast',
            'less', 'less_equal', 'logaddexp', 'logical_and', 'logical_or',
            'logical_xor', 'maximum', 'minimum', 'multiply', 'nextafter',
            'not_equal', 'pow', 'remainder', 'subtract', 'max',
-           'min', 'clip', 'unstack', 'cumulative_sum', 'cumulative_prod', 'sort',
+           'min', 'argmin', 'argmax', 'clip', 'unstack', 'cumulative_sum', 'cumulative_prod', 'sort',
            'argsort', 'prod', 'sum', 'any', 'all', 'mean', 'std', 'var', 'concat',
            'squeeze', 'broadcast_to', 'flip', 'roll', 'nonzero', 'where', 'reshape',
            'arange', 'eye', 'linspace', 'full', 'ones', 'zeros', 'empty',
