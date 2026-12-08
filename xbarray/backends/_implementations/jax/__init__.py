@@ -23,6 +23,7 @@ _bind_extras(globals(), compat_module)
 searchsorted = _unsigned_searchsorted(searchsorted)
 isin = _unsigned_isin(isin)
 
+from ._static import finfo, cumulative_prod, repeat, sign
 from ._typing import *
 from ._extra import *
 __import__(__package__ + ".random")

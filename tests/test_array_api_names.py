@@ -27,6 +27,17 @@ def test_standard_signatures_are_not_shadowed(backend):
     assert backend.to_numpy(backend.isin(a, 2, invert=True)).tolist() == [True, False, True]
     assert backend.broadcast_shapes((4, 1), (3,)) == (4, 3)
     assert backend.broadcast_shapes() == ()
+    with pytest.raises(ValueError):
+        backend.broadcast_shapes((4,), (3,))
+    info = backend.finfo(x)
+    assert info.dtype == x.dtype and type(info.eps) is float
+    assert backend.iinfo(a).dtype == a.dtype
+    assert not bool(backend.signbit(backend.sign(backend.asarray(-0.))))
+    u = backend.asarray([2, 3], dtype=backend.uint8)
+    prod = backend.cumulative_prod(u, include_initial=True)
+    index_width = backend.iinfo(impl.__array_namespace_info__().default_dtypes()["integral"]).bits
+    assert prod.dtype == (backend.uint64 if index_width == 64 else backend.uint32)
+    assert backend.to_numpy(prod).tolist() == [1, 2, 6]
     assert backend.broadcast_shapes((None, 3), (1, 3)) == (None, 3)
     assert backend.broadcast_shapes((float("nan"), 3), (1, 3)) == (None, 3)
     assert backend.broadcast_shapes((1, 3), (2, 1), xp=impl.compat_module) == (2, 3)
@@ -98,3 +109,16 @@ def test_binding_keeps_standard_names_and_nonstandard_extras(monkeypatch):
     assert namespace["expand_dims"]("x", 1) == ("x", 1)
     assert namespace["pad"]() is xp
     assert namespace["at"] is extra
+
+
+def test_static_size_extensions(backend):
+    x = backend.asarray([[0, 2], [3, 0]])
+    counts = backend.asarray([1, 2])
+    nonzero = lambda x: backend.nonzero(x, size=3, fill_value=-2)
+    repeat = lambda x, n: backend.repeat(x, n, axis=0, output_size=3)
+    if backend.simplified_name == "jax":
+        import jax
+        nonzero, repeat = jax.jit(nonzero), jax.jit(repeat)
+    assert [backend.to_numpy(i).tolist() for i in nonzero(x)] == [[0, 1, -2], [1, 0, -2]]
+    assert backend.to_numpy(repeat(x, counts)).tolist() == [[0, 2], [3, 0], [3, 0]]
+    assert [backend.to_numpy(i).tolist() for i in backend.nonzero(x, size=1)] == [[0], [1]]

@@ -60,13 +60,42 @@ may synchronize even if the compiled operation itself does not.
 check whether their inputs are positive definite or invertible. Invalid inputs may
 produce non-finite or otherwise invalid results rather than raising.
 
-**Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
-for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
-promotions for those types (which combinations fail depends on the device).
-JAX converts a large Python integer to the unsigned array's dtype for
-`searchsorted` and `isin` when the value fits that dtype but not the default
-signed integer dtype. Under `jit`, such integers must be literals or static
-arguments; pass a typed 0-D array for a dynamic argument.
+`searchsorted`, `isin`, `sort`, `argsort` and comparisons support PyTorch's
+wider unsigned integers through signed keys where native kernels lack support. Mixed `uint64`
+and signed array dtypes are not specified by the standard. JAX converts a large
+Python integer to the unsigned array's dtype for `searchsorted` and `isin` when
+the value fits that dtype but not the default signed integer dtype. Under `jit`,
+such integers must be literals or static arguments; pass a typed 0-D array for
+a dynamic argument.
+
+All three backends accept `nonzero(x, size=..., fill_value=0)`: the indices are
+truncated or padded to `size`. They also accept `repeat(x, repeats, output_size=...)`.
+For portable results, `output_size` must equal the total repeat count. Providing
+a static size avoids the CUDA synchronization used to determine the output size
+on PyTorch, and permits these operations under JAX `jit`. PyTorch uses a
+same-width signed view to support wider unsigned inputs on older CPU repeat
+kernels without losing any bits.
+
+On PyTorch, `unique_*` and `nonzero` without a static size have data-dependent
+output sizes. `unique_*` uses the native `unique` for real and integer arrays,
+and sorts by real and imaginary parts, then uses `nonzero`, for complex arrays.
+Both paths read the output length once on CUDA (measured on PyTorch 2.11 and
+2.14) and cannot be captured in a CUDA graph. `unique_all` finds first indices
+with a device scatter and no additional host read. With `torch.compile` on
+older PyTorch versions, real and integer uniqueness can use the same
+sort-and-`nonzero` path to work around incorrect inverse/count metadata.
+`asarray` constructs Python
+scalar inputs directly on the device and transfers host sequences asynchronously;
+create arrays from host sequences before CUDA graph capture. Autograd flags
+are applied to the transferred tensor, not the source. PyTorch fullgraph
+still cannot create a new gradient-tracking leaf with `requires_grad=True`;
+pass one in from eager code if needed.
+
+PyTorch still lacks some wider unsigned CUDA kernels, including integer matrix
+multiplication and several array-object arithmetic operators. The XBArray fixes
+apply to namespace functions; they do not patch `torch.Tensor` operators. JAX
+0.12.1 can crash when importing some GPU DLPack arrays on a different device;
+this also occurs with `jax.numpy.from_dlpack` directly.
 
 **4. XBArray extras.** The parts the standard does not cover:
 

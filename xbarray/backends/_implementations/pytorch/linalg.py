@@ -12,7 +12,7 @@ __all__ = clone_module("torch.linalg", globals())
 from torch import outer
 from ._aliases import _fix_promotion, sum
 # These functions are in both the main and linalg namespaces
-from ._aliases import matmul, matrix_transpose, tensordot
+from ._aliases import matmul, matrix_transpose, tensordot, vecdot
 from ._typing import ARRAY_TYPE as Array, DTYPE_TYPE as DType
 from array_api_compat.common._typing import JustInt, JustFloat
 
@@ -29,28 +29,6 @@ def cross(x1: Array, x2: Array, /, *, axis: int = -1) -> Array:
         raise ValueError(f"cross product axis must have size 3, got {x1.shape[axis]} and {x2.shape[axis]}")
     x1, x2 = torch.broadcast_tensors(x1, x2)
     return torch.linalg.cross(x1, x2, dim=axis)
-
-def vecdot(x1: Array, x2: Array, /, *, axis: int = -1, **kwargs: object) -> Array:
-    from ._aliases import isdtype
-
-    x1, x2 = _fix_promotion(x1, x2, only_scalar=False)
-
-    # torch.linalg.vecdot incorrectly allows broadcasting along the contracted dimension
-    if x1.shape[axis] != x2.shape[axis]:
-        raise ValueError("x1 and x2 must have the same size along the given axis")
-
-    # torch.linalg.vecdot doesn't support integer dtypes
-    if isdtype(x1.dtype, 'integral') or isdtype(x2.dtype, 'integral'):
-        if kwargs:
-            raise RuntimeError("vecdot kwargs not supported for integral dtypes")
-
-        x1_ = torch.moveaxis(x1, axis, -1)
-        x2_ = torch.moveaxis(x2, axis, -1)
-        x1_, x2_ = torch.broadcast_tensors(x1_, x2_)
-
-        res = x1_[..., None, :] @ x2_[..., None]
-        return res[..., 0, 0]
-    return torch.linalg.vecdot(x1, x2, dim=axis, **kwargs)
 
 def cholesky(x: Array, /, *, upper: bool = False, out: Array | None = None) -> Array:
     """Compute the Cholesky factor without a synchronous error check."""

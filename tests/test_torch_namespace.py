@@ -1,5 +1,6 @@
 """Parity and graph gates for scalar dispatch and unchecked linear algebra."""
 from contextlib import nullcontext
+from itertools import product
 
 import numpy as np
 import pytest
@@ -87,15 +88,162 @@ def test_torch_namespace_cuda_graph_gates(torch_namespaces, name):
     torch.testing.assert_close(captured, expected, equal_nan=True)
 
 
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
+def test_unique_all_first_indices(torch_namespaces, device):
+    torch, xp, _ = torch_namespaces
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    x = torch.tensor([[3 + 1j, 2j, 3 + 1j], [2j, 0j, 0j]], device=device)
+    values, first, inverse, counts = xp.unique_all(x)
+    torch.testing.assert_close(values[inverse], x)
+    torch.testing.assert_close(x.flatten()[first], values)
+    assert dict(zip(values.tolist(), first.tolist())) == {3 + 1j: 0, 2j: 1, 0j: 4}
+    assert counts.tolist() == [2, 2, 2]
+    nan = xp.unique_all(torch.tensor([float("nan"), 0., -0., float("nan")], device=device))
+    assert nan.counts.tolist() == [2, 1, 1]
+    assert nan.indices.tolist() == [1, 0, 3]
+    empty = xp.unique_all(torch.empty((0, 2), dtype=torch.complex64, device=device))
+    assert empty.values.shape == (0,) and empty.inverse_indices.shape == (0, 2)
+    z = torch.tensor([complex(0., -0.), complex(-0., 0.), complex(float("nan"), 1.),
+                      complex(float("nan"), 1.), complex(float("inf"), 2.)], device=device)
+    values, first, inverse, counts = xp.unique_all(z)
+    torch.testing.assert_close(values[inverse], z, equal_nan=True)
+    torch.testing.assert_close(values, z[first], equal_nan=True)
+    assert counts.sort().values.tolist() == [1, 1, 1, 2]
+    assert int(first[0]) == 0
+    with torch._dynamo.config.patch(capture_dynamic_output_shape_ops=True):
+        compile_unique = torch.compile(xp.unique_all, fullgraph=True)
+        for dtype in (torch.float32, torch.uint8, torch.bool, torch.int32):
+            sample = torch.tensor([2, 0, 3, 2], dtype=dtype, device=device)
+            expected = xp.unique_all(sample)
+            actual = compile_unique(sample)
+            torch.testing.assert_close(actual, expected)
+            assert all(v.dtype == torch.int64 for v in actual[1:])
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
+@pytest.mark.parametrize("name", ["uint16", "uint32", "uint64"])
+def test_unsigned_sort_search_and_membership(torch_namespaces, device, name):
+    torch, xp, _ = torch_namespaces
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    dtype = getattr(torch, name)
+    high = torch.iinfo(dtype).max
+    middle = high // 2 + 1
+    x = torch.tensor([middle, 0, high], dtype=dtype, device=device)
+    q = torch.tensor([0, 1, high, middle], dtype=dtype, device=device)
+    sorter = xp.argsort(x)
+    assert sorter.tolist() == [1, 0, 2]
+    assert xp.sort(x).tolist() == [0, middle, high]
+    assert xp.searchsorted(x, q, sorter=sorter).tolist() == [0, 1, 2, 1]
+    assert int(xp.searchsorted(x, high, sorter=sorter, side="right")) == 3
+    assert xp.isin(q, x).tolist() == [True, False, True, True]
+    assert xp.isin(q, high, kind="sort").tolist() == [False, False, True, False]
+    assert bool(xp.isin(high, x))
+    assert xp.less(x, middle).tolist() == [False, True, False]
+    assert xp.less(middle, x).tolist() == [False, False, True]
+    assert xp.greater_equal(x, q[:3]).tolist() == [True, False, True]
+    assert xp.isin(q.repeat(300), x.repeat(100)).tolist() == [True, False, True, True] * 300
+    counts = torch.tensor([2, 0, 1], device=device)
+    assert xp.repeat(x, counts).tolist() == [middle, middle, high]
+    assert xp.repeat(x, counts, output_size=3).tolist() == [middle, middle, high]
+    indices = torch.tensor([0, -1], dtype=torch.int32, device=device)
+    assert xp.take(x, indices).tolist() == [middle, high]
+    assert xp.take_along_axis(x, indices).tolist() == [middle, high]
+    assert xp.argmax(x).item() == 2 and xp.max(x).item() == high
+    assert xp.argmin(x).item() == 1 and xp.min(x).item() == 0
+    assert xp.count_nonzero(x).item() == 2
+    assert bool(xp.any(x)) and not bool(xp.all(x))
+    assert xp.diff(x).tolist() == [middle, high]
+    assert xp.where(xp.equal(x, 0), high, x).tolist() == [middle, high, high]
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
+def test_vecdot_integer_dtype_and_broadcast(torch_namespaces, device):
+    torch, xp, _ = torch_namespaces
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    x = torch.tensor([[8, -3, 2], [1, 3, -2]], dtype=torch.int8, device=device)
+    y = torch.tensor([8, 1, 100], dtype=torch.int16, device=device)
+    expected = torch.tensor([261, -189], dtype=torch.int16, device=device)
+    torch.testing.assert_close(xp.vecdot(x, y), expected)
+    torch.testing.assert_close(xp.linalg.vecdot(x, y), expected)
+    with pytest.raises(ValueError):
+        xp.vecdot(x, y[:1])
+
+
+@pytest.mark.cuda
+@pytest.mark.parametrize("op", ["asarray", "clip", "sign", "isin", "searchsorted", "vecdot", "nonzero", "repeat", "unsigned_lt", "complex_sign"])
+def test_w4_cuda_graph_gates(torch_namespaces, op):
+    torch, xp, _ = torch_namespaces
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    x = torch.tensor([[0, -3, 8], [2, 0, 4]], device="cuda", dtype=torch.int32)
+    y = torch.tensor([[1, 2, 3], [4, 5, 6]], device="cuda", dtype=torch.int32)
+    fns = {
+        "asarray": lambda x, y: xp.asarray(1.5, device=x.device),
+        "clip": lambda x, y: xp.clip(x, y, 3),
+        "sign": lambda x, y: xp.sign(x.to(torch.float32) / y[0, 0]),
+        "isin": lambda x, y: xp.isin(x, y),
+        "searchsorted": lambda x, y: xp.searchsorted(xp.sort(y[0].to(torch.uint64)), y.to(torch.uint64)),
+        "unsigned_lt": lambda x, y: xp.less(x.to(torch.uint64), 1 << 63),
+        "vecdot": lambda x, y: xp.vecdot(x, y),
+        "nonzero": lambda x, y: xp.nonzero(x, size=5, fill_value=-2),
+        "repeat": lambda x, y: xp.repeat(x.to(torch.uint64), y[0, :2], axis=0, output_size=3),
+        "complex_sign": lambda x, y: xp.sign(torch.complex(x.float() / y[0, 0], y.float() / x.float())),
+    }
+    call = fns[op]
+    expected = call(x, y)
+    if op == "complex_sign":
+        compat = torch_namespaces[2]
+        torch.testing.assert_close(expected, compat.sign(torch.complex(x.float() / y[0, 0], y.float() / x.float())), equal_nan=True)
+    torch._dynamo.reset()
+    compiled = torch.compile(call, fullgraph=True, backend="inductor")
+    torch.testing.assert_close(compiled(x, y), expected, equal_nan=True)
+    mode = torch.cuda.get_sync_debug_mode()
+    try:
+        torch.cuda.set_sync_debug_mode("error")
+        eager, traced = call(x, y), compiled(x, y)
+    finally:
+        torch.cuda.set_sync_debug_mode(mode)
+    torch.testing.assert_close(eager, expected, equal_nan=True)
+    torch.testing.assert_close(traced, expected, equal_nan=True)
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        captured = call(x, y)
+    graph.replay()
+    torch.testing.assert_close(captured, expected, equal_nan=True)
+
+
 @pytest.mark.cuda
 @pytest.mark.parametrize("variant", [
     "scalar_array", "typed_scalar", "default_device", "numpy_float", "numpy_complex", "overflow_half",
     "clip_lower", "clip_upper", "clip_round_half", "clip_overflow", "searchsorted_int32", "searchsorted_int64",
+    "transfer_grad",
 ])
 def test_scalar_creation_mixed_clip_and_sorter_graphs(torch_namespaces, variant):
     torch, xp, compat = torch_namespaces
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
+    if variant == "transfer_grad":
+        mode = torch.cuda.get_sync_debug_mode()
+        for src_grad, req, copy in product((False, True), (None, False, True), (None, False, True)):
+            src = torch.tensor([1.], requires_grad=src_grad, device="cpu")
+            kwargs = {} if req is None else {"requires_grad": req}
+            if copy is False:
+                with pytest.raises(ValueError):
+                    xp.asarray(src, device="cuda", copy=False, **kwargs)
+            else:
+                expected = compat.asarray(src, device="cuda", copy=copy, **kwargs)
+                try:
+                    torch.cuda.set_sync_debug_mode("error")
+                    actual = xp.asarray(src, device="cuda", copy=copy, **kwargs)
+                finally:
+                    torch.cuda.set_sync_debug_mode(mode)
+                assert (actual.requires_grad, actual.is_leaf) == (expected.requires_grad, expected.is_leaf)
+                torch.testing.assert_close(actual, expected)
+            assert src.requires_grad == src_grad
+        return
     inputs = {
         "scalar_array": (2.5, None, "cuda"), "typed_scalar": (2, torch.int16, "cuda"),
         "default_device": (2.5, None, None), "numpy_float": (np.float64(1.25), None, "cuda"),
