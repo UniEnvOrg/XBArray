@@ -52,8 +52,11 @@ def pad(x, pad_width, mode="constant", *, constant_values=0, xp=None):
         # consistently support wider unsigned dtypes, and Scalar cannot carry
         # Python uint64 values above INT64_MAX through all Torch versions.
         bits = torch.iinfo(dtype).bits
-        if (1 << (bits - 1)) <= constant_values < (1 << bits):
-            constant_values = int(constant_values) - (1 << bits)
+        constant_values = int(constant_values)
+        if not 0 <= constant_values < (1 << bits):
+            raise RuntimeError(f"padding value cannot be represented in {dtype}")
+        if constant_values >= (1 << (bits - 1)):
+            constant_values -= 1 << bits
     if not any(before or after for before, after in pad_width):
         x = x.clone()
     for axis, (before, after) in enumerate(pad_width):

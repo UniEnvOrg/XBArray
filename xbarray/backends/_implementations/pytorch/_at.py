@@ -56,8 +56,26 @@ def _scalar_index_view(x, idx):
     return None
 
 
+def _assignment_value(value, rank):
+    # Tensor.__setitem__ ignores extra leading singleton dimensions. An
+    # ordinary expand only allows adding dimensions, not removing these.
+    while value.ndim > rank and value.shape[0] == 1:
+        value = value.squeeze(0)
+    return value
+
+
+def _device_scalar(value, device):
+    if value.ndim != 0 or value.device.type != "cpu" or device.type != "cuda":
+        return value
+    # TensorIterator passes a host scalar to the kernel by value, avoiding
+    # a pageable host-to-device copy (not allowed during CUDA capture).
+    zero = torch.zeros((), dtype=value.dtype, device=device)
+    # Subtraction preserves floating signed zero, unlike adding zero.
+    return torch.bitwise_or(value, zero) if value.dtype == torch.bool else torch.sub(value, zero)
+
+
 def _index_update(x, axis, index, op, y):
-    i = index.reshape(-1).to(torch.int64)
+    i = _device_scalar(index, x.device).reshape(-1).to(torch.int64)
     if op == "set" and not isinstance(y, torch.Tensor):
         x.index_fill_(axis, i, y)
         return
@@ -65,11 +83,9 @@ def _index_update(x, axis, index, op, y):
     if op == "set":
         if index.ndim == 0:
             shape = (*x.shape[:axis], *x.shape[axis + 1:])
-            if not shape and y.numel() == 1:
-                y = y.reshape(())
-            value = y.expand(shape).unsqueeze(axis)
+            value = _assignment_value(y, len(shape)).expand(shape).unsqueeze(axis)
         else:
-            value = y.expand(i.shape[0], *x.shape[1:])
+            value = _assignment_value(y, x.ndim).expand(i.shape[0], *x.shape[1:])
     else:
         value = _value(op, x.index_select(axis, i).squeeze(axis), y).unsqueeze(axis)
     x.index_copy_(axis, i, value)
@@ -122,10 +138,12 @@ class at:
         if not isinstance(x, torch.Tensor) or (xp is not None and xp is not _namespace):
             return getattr(_extra.at(x, idx), op)(y, copy=copy, xp=xp)
         if isinstance(y, torch.Tensor):
-            if y.ndim == 0 and y.device.type == "cpu":
-                y = y.to(dtype=x.dtype, device=x.device, non_blocking=True)
-            else:
-                y = y.to(x.dtype)
+            y = y.to(x.dtype)
+            if y.ndim == 0 and y.device.type == "cpu" and x.device.type == "cuda":
+                if y.dtype in _xp._WIDE_UINT:
+                    y = _device_scalar(_xp._signed_storage(y), x.device).view(x.dtype)
+                else:
+                    y = _device_scalar(y, x.device)
         elif op in _OPS:
             # xpx casts scalar min/max operands to x.dtype before comparing;
             # advanced assignments otherwise reject a promoted result.
@@ -150,13 +168,19 @@ class at:
                     _index_update(*view, op, y)
                     return x
         if isinstance(idx, torch.Tensor):
-            if idx.dtype == torch.bool and 0 < idx.ndim <= x.ndim and idx.shape == x.shape[:idx.ndim]:
-                if isinstance(y, torch.Tensor) and y.numel() == 1 and y.ndim <= x.ndim - idx.ndim + 1:
-                    y = y.reshape(())
+            if idx.dtype == torch.bool and idx.ndim <= x.ndim and idx.shape == x.shape[:idx.ndim]:
+                rank = x.ndim - idx.ndim + 1
+                if isinstance(y, torch.Tensor):
+                    if op == "set":
+                        y = _assignment_value(y, rank)
+                    if y.numel() == 1 and y.ndim <= rank:
+                        y = y.reshape(())
                 if not isinstance(y, torch.Tensor) or y.ndim == 0:
+                    idx = _device_scalar(idx, x.device)
                     mask = idx.reshape(idx.shape + (1,) * (x.ndim - idx.ndim))
                     _masked_update(x, mask, op, y)
-                else:
+                    return x
+                if idx.ndim:
                     # Compact once: both validation of the compressed RHS
                     # shape and arithmetic on selected values use these indices.
                     indices = idx.nonzero(as_tuple=True)
@@ -165,7 +189,7 @@ class at:
                     else:
                         y = _value(op, x[indices], y)
                     x.index_put_(indices, y)
-                return x
+                    return x
             if _index_tensor(idx) and (idx.ndim == 0 or (idx.ndim == 1 and op == "set")):
                 _index_update(x, 0, idx, op, y)
                 return x
