@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.0.0/concepts/backends/">
+        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.1.0/concepts/backends/">
       
       
         <link rel="prev" href="../">
@@ -2105,9 +2105,11 @@ functions on it, rather than importing a specific backend:</p>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">backend</span> <span class="o">=</span> <span class="n">get_backend_from_tensor</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>  <span class="c1"># pytorch</span>
 </code></pre></div>
-<p>Importing <code>xbarray</code> itself does not require PyTorch or JAX. <code>get_backend_from_tensor</code>
-only checks the libraries that import successfully. Any error while importing one,
-not only <code>ImportError</code>, makes that backend unavailable.</p>
+<p>Importing <code>xbarray</code> or using its NumPy backend does not import PyTorch or JAX.
+<code>get_backend_from_tensor</code> checks only frameworks that are already loaded and
+imports the XBArray backend for the matching array. If that import fails, the
+lookup raises <code>ValueError</code> with the import error as its cause. Later lookups can
+retry the import.</p>
 <div class="admonition note">
 <p class="admonition-title">Older import paths</p>
 <p><code>xbarray.numpy</code>, <code>xbarray.pytorch</code> and <code>xbarray.jax</code> re-export the backend
