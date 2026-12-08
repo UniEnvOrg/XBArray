@@ -595,6 +595,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a backend contains">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pytorch-cuda-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch CUDA waits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1899,6 +1916,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a backend contains">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pytorch-cuda-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch CUDA waits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2095,6 +2129,72 @@ multiplication and several array-object arithmetic operators. The XBArray fixes
 apply to namespace functions; they do not patch <code>torch.Tensor</code> operators. JAX
 0.12.1 can crash when importing some GPU DLPack arrays on a different device;
 this also occurs with <code>jax.numpy.from_dlpack</code> directly.</p>
+<h4 id="pytorch-cuda-waits">PyTorch CUDA waits<a class="headerlink" href="#pytorch-cuda-waits" title="Permanent link">&para;</a></h4>
+<p>The release gate checks both sync-debug and a CUDA activity trace to count both waits and blocking copies. The table gives
+waits per call on the tested cases, not a bound for arbitrary shapes or solver
+versions. On Torch 2.11 and 2.14:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th style="text-align: right;">In-call wait</th>
+<th>Alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nonzero</code>, <code>unique_values</code>, <code>unique_counts</code>, <code>unique_inverse</code>, <code>unique_all</code></td>
+<td style="text-align: right;">1</td>
+<td>Supply <code>size=</code> to <code>nonzero</code> when the output shape is known.</td>
+</tr>
+<tr>
+<td><code>repeat</code> with array counts</td>
+<td style="text-align: right;">Up to 2</td>
+<td>Pass the exact <code>output_size=</code> or an integer repeat.</td>
+</tr>
+<tr>
+<td>Compressed <code>at[mask]</code> assignment or arithmetic</td>
+<td style="text-align: right;">1</td>
+<td>For fixed-size values use a scalar update or <code>where</code>; the wait validates the shape.</td>
+</tr>
+<tr>
+<td><code>setdiff1d</code>, <code>union1d</code></td>
+<td style="text-align: right;">1</td>
+<td>Their exact output length depends on the values.</td>
+</tr>
+<tr>
+<td><code>svd</code>, <code>svdvals</code>, <code>pinv</code>, <code>matrix_rank</code>, spectral <code>matrix_norm</code></td>
+<td style="text-align: right;">2 waits + 1 blocking copy</td>
+<td>Native cuSOLVER status reads and a device-to-pageable-host transfer.</td>
+</tr>
+<tr>
+<td><code>eigh</code>, <code>eigvalsh</code></td>
+<td style="text-align: right;">Up to 1</td>
+<td>Native cuSOLVER status read.</td>
+</tr>
+<tr>
+<td><code>eig</code>, <code>eigvals</code></td>
+<td style="text-align: right;">53, 42 respectively for the two-3×3-matrix probe</td>
+<td>The native backend stages results and synchronizes internally; the count scales with input and differs from what sync-debug alone detects.</td>
+</tr>
+<tr>
+<td><code>abbreviate_array</code></td>
+<td style="text-align: right;">Up to 3 in the gate</td>
+<td>It may return a Python scalar.</td>
+</tr>
+</tbody>
+</table>
+<p>CUDA graphs cannot capture the synchronizing cases. Enumerating <code>info.devices()</code>
+and importing DLPack are host boundaries. To capture a draw with an explicit
+Torch <code>Generator</code>, create it outside the graph (and register it on 2.11); Dynamo
+does not compile that object. CPU complex scalar indexed assignment uses pinned
+async staging to preserve the exact sign and non-finite component bits without
+waiting on the device.</p>
+<p><code>array-api-tests</code> also exercises operators on native arrays. XBArray does not
+change their promotion or special-value behavior. For example, mixed wide
+unsigned PyTorch <code>cat</code>/<code>stack</code> and some matrix and indexing kernels may still
+raise. The pinned paired gate enumerates exact cases and their reasons in
+<a href="https://github.com/UniEnvOrg/XBArray/tree/main/scripts/array_api_gate"><code>scripts/array_api_gate</code></a>.</p>
 <p><strong>4. XBArray extras.</strong> The parts the standard does not cover:</p>
 <table>
 <thead>

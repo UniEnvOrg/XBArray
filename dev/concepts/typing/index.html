@@ -1918,29 +1918,24 @@ XBArray provides type variables for the four things that change between backends
 <tr>
 <th>Type variable</th>
 <th>Stands for</th>
-<th>Bound</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>BArrayType</code></td>
 <td>The array type (<code>numpy.ndarray</code>, <code>torch.Tensor</code>, <code>jax.Array</code>)</td>
-<td><code>ArrayAPIArray</code></td>
 </tr>
 <tr>
 <td><code>BDeviceType</code></td>
 <td>The device type (<code>torch.device</code>, <code>jax.Device</code>, ...)</td>
-<td><code>ArrayAPIDevice</code></td>
 </tr>
 <tr>
 <td><code>BDtypeType</code></td>
 <td>The dtype type (<code>numpy.dtype</code>, <code>torch.dtype</code>)</td>
-<td><code>ArrayAPIDType</code></td>
 </tr>
 <tr>
 <td><code>BRNGType</code></td>
 <td>The random generator type (<code>numpy.random.Generator</code>, <code>torch.Generator</code>, a JAX key)</td>
-<td>none</td>
 </tr>
 </tbody>
 </table>
@@ -1950,7 +1945,9 @@ order:</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">ComputeBackend</span><span class="p">[</span><span class="n">BArrayType</span><span class="p">,</span> <span class="n">BDeviceType</span><span class="p">,</span> <span class="n">BDtypeType</span><span class="p">,</span> <span class="n">BRNGType</span><span class="p">]</span>
 </code></pre></div>
-<p>These hints are for readers and static type checkers. Nothing is checked at runtime.</p>
+<p>The type variables are not bounded by the Array API object protocols: native
+framework types can differ, and the backend namespace adapts those differences.
+These hints are for readers and static type checkers; they add no runtime checks.</p>
 <h2 id="annotating-a-function">Annotating a function<a class="headerlink" href="#annotating-a-function" title="Permanent link">&para;</a></h2>
 <p>Parametrise the backend and use the same type variables for the arrays and generators
 it handles. This is how every function in <code>xbarray.transformations</code> is written:</p>
@@ -1961,13 +1958,14 @@ it handles. This is how every function in <code>xbarray.transformations</code> i
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">add_noise</span><span class="p">(</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">backend</span><span class="p">:</span> <span class="n">ComputeBackend</span><span class="p">[</span><span class="n">BArrayType</span><span class="p">,</span> <span class="n">BDeviceType</span><span class="p">,</span> <span class="n">BDtypeType</span><span class="p">,</span> <span class="n">BRNGType</span><span class="p">],</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">x</span><span class="p">:</span> <span class="n">BArrayType</span><span class="p">,</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">std</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="n">rng</span><span class="p">:</span> <span class="n">BRNGType</span><span class="p">,</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">BRNGType</span><span class="p">,</span> <span class="n">BArrayType</span><span class="p">]:</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="n">rng</span><span class="p">,</span> <span class="n">noise</span> <span class="o">=</span> <span class="n">backend</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">random_normal</span><span class="p">(</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>        <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">rng</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="n">std</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">x</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">backend</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>    <span class="p">)</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="k">return</span> <span class="n">rng</span><span class="p">,</span> <span class="n">x</span> <span class="o">+</span> <span class="n">noise</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">shape</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="n">std</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="n">rng</span><span class="p">:</span> <span class="n">BRNGType</span><span class="p">,</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">BRNGType</span><span class="p">,</span> <span class="n">BArrayType</span><span class="p">]:</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="n">rng</span><span class="p">,</span> <span class="n">noise</span> <span class="o">=</span> <span class="n">backend</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">random_normal</span><span class="p">(</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>        <span class="n">shape</span><span class="p">,</span> <span class="n">rng</span><span class="o">=</span><span class="n">rng</span><span class="p">,</span> <span class="n">std</span><span class="o">=</span><span class="n">std</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">backend</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="p">)</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>    <span class="k">return</span> <span class="n">rng</span><span class="p">,</span> <span class="n">backend</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">noise</span><span class="p">)</span>
 </code></pre></div>
 <p>When you call <code>add_noise(PyTorchComputeBackend, ...)</code>, <code>BArrayType</code> is <code>torch.Tensor</code>
 and <code>BRNGType</code> is <code>torch.Generator</code>.</p>
@@ -1991,7 +1989,7 @@ and <code>BRNGType</code> is <code>torch.Generator</code>.</p>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">behavior</span><span class="o">.</span><span class="n">create_array</span><span class="p">())</span>  <span class="c1"># tensor([0., 0., 0., 0., 0.])</span>
 </code></pre></div>
 <h2 id="other-exported-types">Other exported types<a class="headerlink" href="#other-exported-types" title="Permanent link">&para;</a></h2>
-<p><code>xbarray</code> also exports the protocols the type variables are bound to:</p>
+<p><code>xbarray</code> also exports the Array API and XBArray protocols:</p>
 <ul>
 <li><code>ArrayAPIArray</code>, <code>ArrayAPIDevice</code>, <code>ArrayAPIDType</code>: protocols for an Array API array,
   device and dtype.</li>
@@ -2001,8 +1999,9 @@ and <code>BRNGType</code> is <code>torch.Generator</code>.</p>
 <li><code>SupportsDLPack</code>: an object with <code>__dlpack__</code>, as returned by <code>to_dlpack</code>.</li>
 <li><code>ArrayAPIGetIndex</code>, <code>ArrayAPISetIndex</code>: index types for <code>x[...]</code> and <code>at</code>.</li>
 </ul>
-<p>These protocols live in the <code>array_api_typing</code> package, which is installed together
-with <code>xbarray</code>.</p>
+<p>These protocols live in the <code>array_api_typing</code> package, installed with <code>xbarray</code>.
+The compatibility and extra namespaces extend <code>typing_2025_12</code>; direct imports
+from <code>typing_2024_12</code> remain available for code targeting that edition.</p>
 
 
 
