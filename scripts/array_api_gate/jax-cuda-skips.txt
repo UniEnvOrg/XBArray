@@ -1,0 +1,5 @@
+# JAX/JAXLIB 0.12.1 CUDA only: native jax.numpy crashes importing a CUDA array
+# with copy=True (to CPU or the same CUDA device). Recheck on JAX/JAXLIB upgrade:
+# JAX_PLATFORMS=cuda,cpu python -c 'import jax, jax.numpy as j; j.from_dlpack(j.zeros((1,), dtype="int8"), device=jax.devices("cpu")[0], copy=True)'
+# The gate checks a same-device round trip with copy=False on CUDA in both modes.
+array_api_tests/test_dlpack.py::test_from_dlpack

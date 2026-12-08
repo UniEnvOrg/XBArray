@@ -1,0 +1,87 @@
+# jax: node ID, device scope, XBArray heads, optional separate reference heads (tab separated).
+# Every failure leaf on both sides must match the corresponding exact exception heads.
+
+# JAX arrays are immutable: item and mask assignment raise TypeError.
+array_api_tests/test_array_object.py::test_setitem	both	["TypeError: JAX arrays are immutable and do not support in-place item assignment. Instead of x[idx] = y, use x = x.at[idx].set(y) or another .at[] method: https://docs.jax.dev/en/latest/_autosummary/jax.numpy.ndarray.at.html"]
+array_api_tests/test_array_object.py::test_setitem_masking	both	["TypeError: JAX arrays are immutable and do not support in-place item assignment. Instead of x[idx] = y, use x = x.at[idx].set(y) or another .at[] method: https://docs.jax.dev/en/latest/_autosummary/jax.numpy.ndarray.at.html"]
+
+# JAX arrays are immutable: the copy-equality oracle attempts mutation.
+array_api_tests/test_creation_functions.py::test_asarray_arrays	both	["TypeError: JAX arrays are immutable and do not support in-place item assignment. Instead of x[idx] = y, use x = x.at[idx].set(y) or another .at[] method: https://docs.jax.dev/en/latest/_autosummary/jax.numpy.ndarray.at.html"]
+
+# JAX capsule version check rejects the pre-0.5 version in the DLPack fixture.
+array_api_tests/test_dlpack.py::test_dunder_dlpack	both	["BufferError: JAX does not support any version below (0, 5) but version ((0, 0)) was requested.", "ValueError: Specified device=CpuDevice(id=0) which requires a copy since the source device is CudaDevice(id=<device>), however copy=False. Set copy=True or copy=None to perform the requested operation."]
+
+# JAX CUDA QR via cuSOLVER returns non-finite factors for extreme complex128 operands.
+array_api_tests/test_linalg.py::test_qr	cuda	["AssertionError: The input arrays have different values (Array([[[-inf +0.j,  nan+nanj,  nan+nanj,  nan+nanj,  nan+nanj],"]	["AssertionError: The input arrays have different values (Array([[[  0. +0.j,   0. +0.j,   0. +0.j],"]
+
+# JAX/XLA arithmetic: floor/remainder and complex special-value sign rules.
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]	both	["AssertionError: out=-1.0, but should be -0 [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is -infinity) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]	both	["AssertionError: out=-1.0, but should be -0 [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]	both	["AssertionError: out=nan, but should be -infinity [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]	both	["AssertionError: out=nan, but should be +infinity [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -0 and x2_i < 0) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -0 and x2_i > 0) -> -0]	both	["AssertionError: out=0.0, but should be -0 [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]	both	["AssertionError: out=nan, but should be +infinity [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]	both	["AssertionError: out=nan, but should be -infinity [__floordiv__()]"]
+array_api_tests/test_special_cases.py::test_binary[__mod__(x1_i is +0 and x2_i < 0) -> -0]	both	["AssertionError: out=0.0, but should be -0 [__mod__()]"]
+array_api_tests/test_special_cases.py::test_binary[__mod__(x1_i is -0 and x2_i > 0) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [__mod__()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]	both	["AssertionError: out=-1.0, but should be -0 [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i < 0 and x2_i is -infinity) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]	both	["AssertionError: out=-1.0, but should be -0 [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]	both	["AssertionError: out=nan, but should be -infinity [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]	both	["AssertionError: out=nan, but should be +infinity [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -0 and x2_i < 0) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -0 and x2_i > 0) -> -0]	both	["AssertionError: out=0.0, but should be -0 [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]	both	["AssertionError: out=nan, but should be +infinity [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]	both	["AssertionError: out=nan, but should be -infinity [floor_divide()]"]
+array_api_tests/test_special_cases.py::test_binary[remainder(x1_i is +0 and x2_i < 0) -> -0]	both	["AssertionError: out=0.0, but should be -0 [remainder()]"]
+array_api_tests/test_special_cases.py::test_binary[remainder(x1_i is -0 and x2_i > 0) -> +0]	both	["AssertionError: out=-0.0, but should be +0 [remainder()]"]
+
+# In-place array dunders use the same native signed-zero and infinite-operand kernels.
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]	both	["AssertionError: x1=-1.0, but should be -0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is -infinity) -> +0]	both	["AssertionError: x1=-0.0, but should be +0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]	both	["AssertionError: x1=-1.0, but should be -0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]	both	["AssertionError: x1=nan, but should be -infinity [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]	both	["AssertionError: x1=nan, but should be +infinity [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -0 and x2_i < 0) -> +0]	both	["AssertionError: x1=-0.0, but should be +0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -0 and x2_i > 0) -> -0]	both	["AssertionError: x1=0.0, but should be -0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]	both	["AssertionError: x1=nan, but should be +infinity [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]	both	["AssertionError: x1=nan, but should be -infinity [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__imod__(x1_i is +0 and x2_i < 0) -> -0]	both	["AssertionError: x1=0.0, but should be -0 [trunc()]"]
+array_api_tests/test_special_cases.py::test_iop[__imod__(x1_i is -0 and x2_i > 0) -> +0]	both	["AssertionError: x1=-0.0, but should be +0 [trunc()]"]
+
+# JAX/XLA elementary kernels: non-finite results and signed-zero/complex branch-cut rules.
+array_api_tests/test_special_cases.py::test_unary[acos((real(x_i) is +0 or real(x_i) == -0) and imag(x_i) is NaN) -> \u03c0/2 + NaN j]	both	["AssertionError: out=(nan+nanj), but should be π/2 + NaN j [acos()]"]
+array_api_tests/test_special_cases.py::test_unary[acosh(isfinite(real(x_i)) and real(x_i) != 0 and imag(x_i) is NaN) -> NaN + NaN j]	both	["AssertionError: out=(<finite>+nanj), but should be NaN + NaN j [acosh()]"]
+array_api_tests/test_special_cases.py::test_unary[acosh(real(x_i) is +0 and imag(x_i) is NaN) -> NaN \xb1 \u03c0j/2]	both	["AssertionError: out=(nan+nanj), but should be NaN ± πj/2 [acosh()]"]
+array_api_tests/test_special_cases.py::test_unary[asinh(real(x_i) is NaN and imag(x_i) is +0) -> NaN + 0j]	both	["AssertionError: out=(nan+nanj), but should be NaN + 0j [asinh()]"]
+array_api_tests/test_special_cases.py::test_unary[atanh(isfinite(real(x_i)) and real(x_i) != 0 and imag(x_i) is NaN) -> NaN + NaN j]	both	["AssertionError: out=(nan-1.5707963267948966j), but should be NaN + NaN j [atanh()]"]
+array_api_tests/test_special_cases.py::test_unary[atanh(real(x_i) is +0 and imag(x_i) is NaN) -> +0 + NaN j]	both	["AssertionError: out=(nan-1.5707963267948966j), but should be +0 + NaN j [atanh()]"]
+array_api_tests/test_special_cases.py::test_unary[atanh(real(x_i) is +infinity and imag(x_i) is NaN) -> +0 + NaN j]	both	["AssertionError: out=-1.5707963267948966j, but should be +0 + NaN j [atanh()]"]
+array_api_tests/test_special_cases.py::test_unary[atanh(real(x_i) is NaN and imag(x_i) is NaN) -> NaN + NaN j]	both	["AssertionError: out=(nan-1.5707963267948966j), but should be NaN + NaN j [atanh()]"]
+array_api_tests/test_special_cases.py::test_unary[atanh(real(x_i) is NaN and isfinite(imag(x_i))) -> NaN + NaN j]	both	["AssertionError: out=(nan+1.5707963267948966j), but should be NaN + NaN j [atanh()]"]
+array_api_tests/test_special_cases.py::test_unary[cosh(real(x_i) is +0 and imag(x_i) is +infinity) -> NaN + 0j]	both	["AssertionError: out=(nan+nanj), but should be NaN + 0j [cosh()]"]
+array_api_tests/test_special_cases.py::test_unary[cosh(real(x_i) is +0 and imag(x_i) is NaN) -> NaN + 0j]	both	["AssertionError: out=(nan+nanj), but should be NaN + 0j [cosh()]"]
+array_api_tests/test_special_cases.py::test_unary[cosh(real(x_i) is +infinity and imag(x_i) is +infinity) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [cosh()]"]
+array_api_tests/test_special_cases.py::test_unary[cosh(real(x_i) is +infinity and imag(x_i) is NaN) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [cosh()]"]
+array_api_tests/test_special_cases.py::test_unary[exp(real(x_i) is +infinity and imag(x_i) is +infinity) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [exp()]"]
+array_api_tests/test_special_cases.py::test_unary[exp(real(x_i) is +infinity and imag(x_i) is NaN) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [exp()]"]
+array_api_tests/test_special_cases.py::test_unary[exp(real(x_i) is -infinity and imag(x_i) is +infinity) -> 0 + 0j]	both	["AssertionError: out=(nan+nanj), but should be 0 + 0j [exp()]"]
+array_api_tests/test_special_cases.py::test_unary[exp(real(x_i) is -infinity and imag(x_i) is NaN) -> 0 + 0j]	both	["AssertionError: out=(nan+nanj), but should be 0 + 0j [exp()]"]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is +infinity) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [expm1()]"]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is NaN) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [expm1()]"]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is +infinity) -> -1 + 0j]	both	["AssertionError: out=(nan+nanj), but should be -1 + 0j [expm1()]"]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is NaN) -> -1 + 0j]	both	["AssertionError: out=(nan+nanj), but should be -1 + 0j [expm1()]"]
+array_api_tests/test_special_cases.py::test_unary[log((real(x_i) is +infinity or real(x_i) == -infinity) and imag(x_i) is NaN) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [log()]"]
+array_api_tests/test_special_cases.py::test_unary[log(real(x_i) is NaN and imag(x_i) is +infinity) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [log()]"]
+array_api_tests/test_special_cases.py::test_unary[log1p((real(x_i) is +infinity or real(x_i) == -infinity) and imag(x_i) is NaN) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [log1p()]"]
+array_api_tests/test_special_cases.py::test_unary[log1p(real(x_i) is NaN and imag(x_i) is +infinity) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [log1p()]"]
+array_api_tests/test_special_cases.py::test_unary[sinh(real(x_i) is +0 and imag(x_i) is +infinity) -> 0 + NaN j]	both	["AssertionError: out=(nan+nanj), but should be 0 + NaN j [sinh()]"]
+array_api_tests/test_special_cases.py::test_unary[sinh(real(x_i) is +0 and imag(x_i) is NaN) -> 0 + NaN j]	both	["AssertionError: out=(nan+nanj), but should be 0 + NaN j [sinh()]"]
+array_api_tests/test_special_cases.py::test_unary[sinh(real(x_i) is +infinity and imag(x_i) is +infinity) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [sinh()]"]
+array_api_tests/test_special_cases.py::test_unary[sinh(real(x_i) is +infinity and imag(x_i) is NaN) -> infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be infinity + NaN j [sinh()]"]
+array_api_tests/test_special_cases.py::test_unary[sqrt(real(x_i) is +infinity and imag(x_i) is NaN) -> +infinity + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +infinity + NaN j [sqrt()]"]
+array_api_tests/test_special_cases.py::test_unary[sqrt(real(x_i) is -infinity and imag(x_i) is NaN) -> NaN + infinity j]	both	["AssertionError: out=(nan+nanj), but should be NaN + infinity j [sqrt()]"]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is +infinity) -> +0 + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +0 + NaN j [tanh()]"]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is NaN) -> +0 + NaN j]	both	["AssertionError: out=(nan+nanj), but should be +0 + NaN j [tanh()]"]
