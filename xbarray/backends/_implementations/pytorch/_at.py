@@ -67,8 +67,13 @@ def _assignment_value(value, rank):
 def _device_scalar(value, device):
     if value.ndim != 0 or value.device.type != "cpu" or device.type != "cuda":
         return value
-    # TensorIterator passes a host scalar to the kernel by value, avoiding
-    # a pageable host-to-device copy (not allowed during CUDA capture).
+    if value.dtype.is_complex:
+        # Arithmetic staging can alter the two components (signed zero, Inf).
+        # A pinned scalar copy preserves the bits and never waits on the GPU.
+        # Allocate explicitly: Tensor.pin_memory() is not fake-tensor traceable.
+        return torch.empty_like(value, pin_memory=True).copy_(value).to(device, non_blocking=True)
+    # TensorIterator passes ordinary host scalars to the kernel by value,
+    # avoiding a pageable transfer (not allowed during CUDA capture).
     zero = torch.zeros((), dtype=value.dtype, device=device)
     # Subtraction preserves floating signed zero, unlike adding zero.
     return torch.bitwise_or(value, zero) if value.dtype == torch.bool else torch.sub(value, zero)

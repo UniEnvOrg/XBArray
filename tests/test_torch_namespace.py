@@ -248,6 +248,7 @@ def test_w5_extra_regressions(torch_namespaces, device):
     "isclose", "pad", "pad_int64", "pad_complex", "pad_uint64", "cov", "nanmax", "pad_dim",
     "at_mask_tuple", "at_tensor_tuple", "at_mask_true", "at_mask_false",
     "at_cpu_rhs_slice", "at_cpu_rhs_mask", "at_cpu_rhs_tuple", "at_cpu_index", "pad_uint16_fraction",
+    "at_cpu_rhs_complex64", "at_cpu_rhs_complex128",
 ])
 def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
     torch, xp, _ = torch_namespaces
@@ -257,6 +258,12 @@ def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
     y = torch.tensor([[1, 2, 3], [4, 5, 6]], device="cuda", dtype=torch.int32)
     cpu_scalar = torch.tensor(3, dtype=x.dtype, device="cpu")
     cpu_index = torch.tensor(1, device="cpu")
+    complex_dtype = torch.complex64 if op.endswith("64") else torch.complex128
+    complex_scalar = torch.tensor(complex(1., -0.), dtype=complex_dtype, device="cpu")
+
+    def complex_set(x, y):
+        return xp.at(x[0].to(complex_dtype))[y[0, 0]].set(complex_scalar, copy=True)
+
     fns = {
         "asarray": lambda x, y: xp.asarray(1.5, device=x.device),
         "clip": lambda x, y: xp.clip(x, y, 3),
@@ -278,6 +285,8 @@ def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
         "at_cpu_rhs_mask": lambda x, y: xp.at(x)[x[:, 0] == 0].add(cpu_scalar, copy=True),
         "at_cpu_rhs_tuple": lambda x, y: xp.at(x)[:, y[0, 0]].set(cpu_scalar, copy=True),
         "at_cpu_index": lambda x, y: xp.at(x)[:, cpu_index].set(y[0, 0], copy=True),
+        "at_cpu_rhs_complex64": complex_set,
+        "at_cpu_rhs_complex128": complex_set,
         "at_min_slice": lambda x, y: xp.at(x)[:, 1:].min(2.5, copy=True),
         "apply_where": lambda x, y: xp.apply_where(x > 0, (x, y), lambda a, b: a + b, fill_value=y),
         "nunique": lambda x, y: xp.nunique(x),
@@ -300,6 +309,8 @@ def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
     torch._dynamo.reset()
     compiled = torch.compile(call, fullgraph=True, backend="inductor")
     def compare(a, b):
+        if op.startswith("at_cpu_rhs_complex"):
+            assert a.imag[1].signbit().item()
         if op == "pad_uint64":
             a, b = a.view(torch.int64), b.view(torch.int64)
         elif op == "pad_uint16_fraction":
