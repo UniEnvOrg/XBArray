@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 1.2.0 (2026-12-08)
+
+- Behaviour changes from 1.1 (minor bump; no 1.1 compatibility guarantee beyond the kept call-form shims): Array API 2025.12 namespaces and promotion rules, PyTorch operations that avoid CUDA synchronization where 1.1 checked values on the host, and `apply_where` evaluating both branches. See the entries below.
 - Added Array API 2025.12 typing and a paired conformance gate for NumPy, JAX, and Torch. The gate also checks Torch CUDA synchronization, fullgraph, replay, and the 1.1.0 namespace surface.
 - PyTorch `at` preserves assignment broadcasting and complex scalar bits without a CUDA wait. Compressed mask updates retain one wait for RHS validation. PyTorch padding preserves large integer and complex constants, and weighted covariance keeps double-precision accumulation.
 
