@@ -50,6 +50,15 @@ class at:
             y = _xp._fill_scalar(y, x.dtype, x.device)
         if copy:
             x = x.clone()
+        if op == "set" and x.dtype in _xp._WIDE_UINT:
+            # Index kernels lack wider unsigned types. Reinterpret same-width
+            # storage on both sides; no conversion can lose the high bit.
+            if not isinstance(y, torch.Tensor):
+                y = _xp._fill_scalar(y, x.dtype, x.device)
+            # Delegate the static index handling with signed storage, then
+            # return the original view (and preserve identity for copy=False).
+            at(_xp._signed_storage(x), idx).set(_xp._signed_storage(y), copy=False)
+            return x
         if isinstance(idx, torch.Tensor):
             scalar = not isinstance(y, torch.Tensor) or y.ndim == 0
             if idx.dtype == torch.bool:
@@ -66,13 +75,14 @@ class at:
                 i = idx.reshape(-1).to(torch.int64)
                 if op == "set" and not isinstance(y, torch.Tensor):
                     return x.index_fill_(0, i, y)
-                if idx.ndim == 0:
+                if idx.ndim == 0 or op == "set":
                     i = torch.where(i < 0, i + x.shape[0], i)
                     if op == "set":
-                        value = y.expand(x.shape[1:])
+                        shape = (i.shape[0], *x.shape[1:])
+                        value = y.expand(shape)
                     else:
-                        value = _value(op, x.index_select(0, i).squeeze(0), y)
-                    return x.index_copy_(0, i, value.unsqueeze(0))
+                        value = _value(op, x.index_select(0, i).squeeze(0), y).unsqueeze(0)
+                    return x.index_copy_(0, i, value)
         if op == "set":
             # Scalar assignment to a basic slice uses fill_. Advanced indices
             # require one device scalar; ordinary torch assignment would copy

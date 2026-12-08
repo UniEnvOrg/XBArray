@@ -156,6 +156,8 @@ def test_unsigned_sort_search_and_membership(torch_namespaces, device, name):
     assert bool(xp.any(x)) and not bool(xp.all(x))
     assert xp.diff(x).tolist() == [middle, high]
     assert xp.where(xp.equal(x, 0), high, x).tolist() == [middle, high, high]
+    assert xp.at(x)[xp.equal(x, 0)].set(high, copy=True).tolist() == [middle, high, high]
+    assert xp.at(x)[indices].set(high, copy=True).tolist() == [high, 0, high]
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
