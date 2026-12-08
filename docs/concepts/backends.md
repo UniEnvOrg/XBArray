@@ -24,8 +24,9 @@ A backend's attributes come from four places.
 [Array API Standard](https://data-apis.org/array-api/latest/API_specification/index.html):
 array creation (`zeros`, `arange`, `asarray`, ...), element-wise math, `matmul`,
 `where`, `sort`, `argsort`, the `linalg` and `fft` extensions, dtype objects such as
-`float32`, and `__array_api_version__`. NumPy and PyTorch get these from
-`array_api_compat.numpy` and `array_api_compat.torch`. JAX uses `jax.numpy`, or
+`float32`, and `__array_api_version__`. NumPy gets these from `array_api_compat.numpy`.
+PyTorch uses XBArray's own namespace, built from native PyTorch functions and
+wrappers, without importing `array_api_compat.torch`. JAX uses `jax.numpy`, or
 `jax.experimental.array_api` on older JAX versions.
 
 **2. array-api-compat helpers.** `device(x)`, `to_device(x, device)`, `size(x)`,
@@ -41,12 +42,31 @@ The 1.1.0 call forms still work: `expand_dims(x)` inserts axis 0,
 `searchsorted` accepts batched arrays, `isin` accepts `kind=` and `xp=`,
 and `broadcast_shapes` accepts `None` for unknown dimensions.
 
+On the PyTorch backend, `result_type` and `can_cast` follow the standard
+promotion table for defined dtype pairs. This includes mixed unsigned widths
+and supported signed/unsigned pairs: `result_type(uint16, uint32)` is `uint32`,
+and `result_type(uint16, int16)` is `int32`. `can_cast` is true only if promotion
+yields the destination dtype for those pairs, so `can_cast(float64, float32)`
+is false. Dtype queries do not enable missing PyTorch arithmetic kernels.
+
+On CUDA, scalar elementwise operations either pass the Python scalar directly to
+PyTorch, use a CPU scalar passed by value, or fill a scalar tensor on the device.
+`asarray` preserves NumPy scalar dtypes in eager mode and during CUDA graph
+capture. For `torch.compile`, convert NumPy scalars to Python scalars and pass
+an explicit dtype to avoid Dynamo's NumPy-to-Torch input conversion, which
+may synchronize even if the compiled operation itself does not.
+
+`linalg.cholesky`, `inv`, `solve`, and negative `matrix_power` do not synchronously
+check whether their inputs are positive definite or invertible. Invalid inputs may
+produce non-finite or otherwise invalid results rather than raising.
+
 **Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
 for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
 promotions for those types (which combinations fail depends on the device).
-On JAX 0.12.1 with x64 enabled, `searchsorted` and `isin` can raise
-`OverflowError` when a Python integer above `2**63 - 1` is paired with a
-`uint64` array. Pass a `uint64` 0-D array instead.
+JAX converts a large Python integer to the unsigned array's dtype for
+`searchsorted` and `isin` when the value fits that dtype but not the default
+signed integer dtype. Under `jit`, such integers must be literals or static
+arguments; pass a typed 0-D array for a dynamic argument.
 
 **4. XBArray extras.** The parts the standard does not cover:
 

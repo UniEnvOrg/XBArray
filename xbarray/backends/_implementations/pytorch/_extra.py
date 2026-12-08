@@ -144,7 +144,7 @@ def dtype_is_boolean(
     return dtype == torch.bool
 
 from .._common.implementations import *
-from array_api_compat import torch as compat_module
+from . import compat_module
 abbreviate_array = get_abbreviate_array_function(
     compat_module, 
     default_integer_dtype=default_integer_dtype, 

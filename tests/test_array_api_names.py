@@ -8,7 +8,9 @@ from xbarray.backends._implementations._array_api import API_VERSION, bind_extra
 
 def test_standard_signatures_are_not_shadowed(backend):
     x = backend.asarray([1.0, 2.0, 3.0], dtype=backend.float32)
+    impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
     assert backend.expand_dims(x).shape == (1, 3)
+    assert backend.expand_dims(x, xp=impl.compat_module).shape == (1, 3)
     for axis in (2, (0, 3)):
         with pytest.raises(IndexError):
             backend.expand_dims(x, axis=axis)
@@ -26,7 +28,8 @@ def test_standard_signatures_are_not_shadowed(backend):
     assert backend.broadcast_shapes((4, 1), (3,)) == (4, 3)
     assert backend.broadcast_shapes() == ()
     assert backend.broadcast_shapes((None, 3), (1, 3)) == (None, 3)
-    impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
+    assert backend.broadcast_shapes((float("nan"), 3), (1, 3)) == (None, 3)
+    assert backend.broadcast_shapes((1, 3), (2, 1), xp=impl.compat_module) == (2, 3)
     query = backend.asarray([2], dtype=backend.int32)
     for kwargs in ({"kind": "sort"}, {"xp": impl.compat_module}):
         assert backend.to_numpy(backend.isin(a, query, **kwargs)).tolist() == [False, True, False]
@@ -46,6 +49,23 @@ def test_jax_searchsorted_uses_index_dtype():
         scalar = jax.jit(lambda a: xp.searchsorted(a, 2))(x)
         assert scalar.dtype == xp.int64
         assert int(scalar) == 1
+
+
+@pytest.mark.parametrize("x64,bits", [(False, 32), (True, 64)])
+def test_jax_large_unsigned_scalars(x64, bits):
+    jax = pytest.importorskip("jax")
+    from xbarray.backends.jax import JaxComputeBackend as xp
+
+    enable_x64 = jax.enable_x64 if hasattr(jax, "enable_x64") else jax.experimental.enable_x64
+    with enable_x64(x64):
+        value = 1 << (bits - 1)
+        x = xp.asarray([1, value, (1 << bits) - 1], dtype=xp.uint64 if x64 else xp.uint32)
+        search = jax.jit(lambda a: xp.searchsorted(a, value, side="right"))(x)
+        assert int(search) == 2
+        assert search.dtype == xp.__array_namespace_info__().default_dtypes()["indexing"]
+        assert xp.to_numpy(jax.jit(lambda a: xp.isin(a, value))(x)).tolist() == [False, True, False]
+        assert bool(jax.jit(lambda a: xp.isin(value, a))(x))
+        assert xp.to_numpy(jax.jit(lambda a: xp.isin(a, value, kind="sort", invert=True))(x)).tolist() == [True, False, True]
 
 
 def test_complete_for_declared_2025_12_namespaces(backend):
