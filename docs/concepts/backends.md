@@ -75,10 +75,11 @@ a static size avoids the CUDA synchronization used to determine the output size
 on PyTorch, and permits these operations under JAX `jit`.
 
 On PyTorch, `unique_*` and `nonzero` without a static size have data-dependent
-output sizes. In particular, `unique_all` uses the native `unique` call to set
-that size; finding the first indices uses a device scatter, with no additional
-host read. The native call must obtain the output length before returning a
-CUDA tensor and cannot be captured in a CUDA graph. `asarray` constructs Python
+output sizes. `unique_*` uses the native `unique` for real and integer arrays,
+and sorts by real and imaginary parts, then uses `nonzero`, for complex arrays.
+Both paths read the output length once on CUDA (measured on PyTorch 2.11 and
+2.14) and cannot be captured in a CUDA graph. `unique_all` finds first indices
+with a device scatter and no additional host read. `asarray` constructs Python
 scalar inputs directly on the device and transfers host sequences asynchronously;
 create arrays from host sequences before CUDA graph capture.
 

@@ -976,11 +976,28 @@ def _unique(x, *, return_inverse=False, return_counts=False):
     # Native unique has no complex kernels. Compare the two real components
     # as a row; unlike bitwise keys, this identifies +0 and -0 as equal.
     if x.dtype.is_complex:
-        rows = torch.view_as_real(x.reshape(-1).resolve_conj())
-        out = torch.unique(rows, dim=0, return_inverse=return_inverse, return_counts=return_counts)
-        if return_inverse or return_counts:
-            return (torch.view_as_complex(out[0].contiguous()), *out[1:])
-        return torch.view_as_complex(out.contiguous())
+        flat = x.reshape(-1).resolve_conj()
+        # Native unique doesn't accept complex, and unique(dim=0) on real/imag
+        # rows synchronizes repeatedly on CUDA. Sort by real, then imaginary;
+        # only nonzero needs the output length on the host.
+        order = torch.argsort(flat.imag, stable=True)
+        order = order[torch.argsort(flat.real[order], stable=True)]
+        ordered = flat[order]
+        starts = torch.cat((torch.ones_like(ordered[:1], dtype=torch.bool),
+                            ordered[1:] != ordered[:-1]))
+        positions = torch.nonzero(starts).flatten()
+        values = ordered[positions]
+        if not return_inverse and not return_counts:
+            return values
+        out = (values,)
+        if return_inverse:
+            groups = starts.cumsum(0) - 1
+            inverse = torch.empty_like(groups).scatter_(0, order, groups)
+            out += (inverse,)
+        if return_counts:
+            end = torch.full((1,), flat.numel(), dtype=positions.dtype, device=x.device)
+            out += (torch.diff(positions, append=end),)
+        return out
     if x.dtype in _UNSIGNED[1:]:
         # Uniqueness does not depend on ordering; use a lossless signed key.
         out = torch.unique(x.to(torch.int64), return_inverse=return_inverse, return_counts=return_counts)

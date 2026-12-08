@@ -103,6 +103,13 @@ def test_unique_all_first_indices(torch_namespaces, device):
     assert nan.indices.tolist() == [1, 0, 3]
     empty = xp.unique_all(torch.empty((0, 2), dtype=torch.complex64, device=device))
     assert empty.values.shape == (0,) and empty.inverse_indices.shape == (0, 2)
+    z = torch.tensor([complex(0., -0.), complex(-0., 0.), complex(float("nan"), 1.),
+                      complex(float("nan"), 1.), complex(float("inf"), 2.)], device=device)
+    values, first, inverse, counts = xp.unique_all(z)
+    torch.testing.assert_close(values[inverse], z, equal_nan=True)
+    torch.testing.assert_close(values, z[first], equal_nan=True)
+    assert counts.sort().values.tolist() == [1, 1, 1, 2]
+    assert int(first[0]) == 0
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.cuda)])
