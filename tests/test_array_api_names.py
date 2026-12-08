@@ -8,16 +8,44 @@ from xbarray.backends._implementations._array_api import API_VERSION, bind_extra
 
 def test_standard_signatures_are_not_shadowed(backend):
     x = backend.asarray([1.0, 2.0, 3.0], dtype=backend.float32)
+    assert backend.expand_dims(x).shape == (1, 3)
+    for axis in (2, (0, 3)):
+        with pytest.raises(IndexError):
+            backend.expand_dims(x, axis=axis)
     assert backend.expand_dims(x, 0).shape == (1, 3)
     assert backend.expand_dims(x, (0, -1)).shape == (1, 3, 1)
     assert backend.searchsorted(x, 2.5).shape == ()
     assert int(backend.searchsorted(x, 2.5)) == 2
     assert int(backend.searchsorted(x, 2, side="right")) == 2
+    batches = backend.asarray([[1, 3], [4, 6]])
+    queries = backend.asarray([[2], [5]])
+    assert backend.to_numpy(backend.searchsorted(batches, queries)).tolist() == [[1], [1]]
 
     a = backend.asarray([1, 2, 3], dtype=backend.int32)
     assert backend.to_numpy(backend.isin(a, 2, invert=True)).tolist() == [True, False, True]
     assert backend.broadcast_shapes((4, 1), (3,)) == (4, 3)
     assert backend.broadcast_shapes() == ()
+    assert backend.broadcast_shapes((None, 3), (1, 3)) == (None, 3)
+    impl = importlib.import_module(f"xbarray.backends._implementations.{backend.simplified_name}")
+    query = backend.asarray([2], dtype=backend.int32)
+    for kwargs in ({"kind": "sort"}, {"xp": impl.compat_module}):
+        assert backend.to_numpy(backend.isin(a, query, **kwargs)).tolist() == [False, True, False]
+
+
+def test_jax_searchsorted_uses_index_dtype():
+    jax = pytest.importorskip("jax")
+    from xbarray.backends.jax import JaxComputeBackend as xp
+
+    enable_x64 = jax.enable_x64 if hasattr(jax, "enable_x64") else jax.experimental.enable_x64
+    with enable_x64():
+        x = xp.asarray([1, 3], dtype=xp.int32)
+        query = xp.asarray([2], dtype=xp.int32)
+        indices = jax.jit(xp.searchsorted)(x, query)
+        assert indices.dtype == xp.int64
+        assert xp.to_numpy(indices).tolist() == [1]
+        scalar = jax.jit(lambda a: xp.searchsorted(a, 2))(x)
+        assert scalar.dtype == xp.int64
+        assert int(scalar) == 1
 
 
 def test_complete_for_declared_2025_12_namespaces(backend):
@@ -40,10 +68,13 @@ def test_binding_keeps_standard_names_and_nonstandard_extras(monkeypatch):
     def extra(*, xp=None):
         return xp
 
+    def native(x, *, axis):
+        return x, axis
+
     monkeypatch.setattr(_array_api, "array_api_extra", SimpleNamespace(expand_dims=extra, pad=extra, at=extra))
-    native, xp = object(), object()
+    xp = object()
     namespace = {"expand_dims": native, "pad": native}
     bind_extras(namespace, xp)
-    assert namespace["expand_dims"] is native
+    assert namespace["expand_dims"]("x", 1) == ("x", 1)
     assert namespace["pad"]() is xp
     assert namespace["at"] is extra

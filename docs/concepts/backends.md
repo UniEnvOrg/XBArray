@@ -37,8 +37,16 @@ namespace so you do not pass `xp=`. Examples are `at`, `isclose`, `pad`, `one_ho
 `nunique`, `cov`, `kron`, `sinc` and `apply_where`. The exact set depends on the
 installed array-api-extra version. Standard Array API names such as `expand_dims`,
 `searchsorted`, `isin` and `broadcast_shapes` take precedence over extra helpers.
-For helper-specific signatures, call `array_api_extra` directly (for example,
-its batched `searchsorted`).
+The 1.1.0 call forms still work: `expand_dims(x)` inserts axis 0,
+`searchsorted` accepts batched arrays, `isin` accepts `kind=` and `xp=`,
+and `broadcast_shapes` accepts `None` for unknown dimensions.
+
+**Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
+for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
+promotions for those types (which combinations fail depends on the device).
+On JAX 0.12.1 with x64 enabled, `searchsorted` and `isin` can raise
+`OverflowError` when a Python integer above `2**63 - 1` is paired with a
+`uint64` array. Pass a `uint64` 0-D array instead.
 
 **4. XBArray extras.** The parts the standard does not cover:
 

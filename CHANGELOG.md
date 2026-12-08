@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Standard Array API names take precedence over array-api-extra helpers. Positional `expand_dims(x, axis)` (including tuple axes) and `searchsorted(x, scalar)` now work on NumPy, PyTorch and JAX.
+- Standard Array API names take precedence over array-api-extra helpers. Positional `expand_dims(x, axis)` (including tuple axes) and `searchsorted(x, scalar)` now work on NumPy, PyTorch and JAX without removing the existing helper call forms. JAX `searchsorted` uses the default indexing dtype for both array and scalar queries.
 
 ## 1.1.0 (2026-12-08)
 

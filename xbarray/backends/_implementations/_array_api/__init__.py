@@ -3,6 +3,7 @@ from functools import partial
 
 import array_api_extra
 
+from ._extensions import keep_extensions
 from ._names import FFT, INFO, LINALG, MAIN
 
 API_VERSION = "2025.12"
@@ -10,6 +11,7 @@ API_VERSION = "2025.12"
 
 def bind_extras(namespace, xp):
     """Bind extra functions to ``xp`` without replacing standard implementations."""
+    keep_extensions(namespace, xp)
     for name in dir(array_api_extra):
         if name.startswith("_") or name == "testing" or (name in MAIN and name in namespace):
             continue
