@@ -97,6 +97,36 @@ apply to namespace functions; they do not patch `torch.Tensor` operators. JAX
 0.12.1 can crash when importing some GPU DLPack arrays on a different device;
 this also occurs with `jax.numpy.from_dlpack` directly.
 
+#### PyTorch CUDA waits
+
+The release gate checks both sync-debug and a CUDA activity trace to count both waits and blocking copies. The table gives
+waits per call on the tested cases, not a bound for arbitrary shapes or solver
+versions. On Torch 2.11 and 2.14:
+
+| Operation | In-call wait | Alternative |
+| --- | ---: | --- |
+| `nonzero`, `unique_values`, `unique_counts`, `unique_inverse`, `unique_all` | 1 | Supply `size=` to `nonzero` when the output shape is known. |
+| `repeat` with array counts | Up to 2 | Pass the exact `output_size=` or an integer repeat. |
+| Compressed `at[mask]` assignment or arithmetic | 1 | For fixed-size values use a scalar update or `where`; the wait validates the shape. |
+| `setdiff1d`, `union1d` | 1 | Their exact output length depends on the values. |
+| `svd`, `svdvals`, `pinv`, `matrix_rank`, spectral `matrix_norm` | 2 waits + 1 blocking copy | Native cuSOLVER status reads and a device-to-pageable-host transfer. |
+| `eigh`, `eigvalsh` | Up to 1 | Native cuSOLVER status read. |
+| `eig`, `eigvals` | 53, 42 respectively for the two-3×3-matrix probe | The native backend stages results and synchronizes internally; the count scales with input and differs from what sync-debug alone detects. |
+| `abbreviate_array` | Up to 3 in the gate | It may return a Python scalar. |
+
+CUDA graphs cannot capture the synchronizing cases. Enumerating `info.devices()`
+and importing DLPack are host boundaries. To capture a draw with an explicit
+Torch `Generator`, create it outside the graph (and register it on 2.11); Dynamo
+does not compile that object. CPU complex scalar indexed assignment uses pinned
+async staging to preserve the exact sign and non-finite component bits without
+waiting on the device.
+
+`array-api-tests` also exercises operators on native arrays. XBArray does not
+change their promotion or special-value behavior. For example, mixed wide
+unsigned PyTorch `cat`/`stack` and some matrix and indexing kernels may still
+raise. The pinned paired gate enumerates exact cases and their reasons in
+[`scripts/array_api_gate`](https://github.com/UniEnvOrg/XBArray/tree/main/scripts/array_api_gate).
+
 **4. XBArray extras.** The parts the standard does not cover:
 
 | Attribute | What it does | Page |

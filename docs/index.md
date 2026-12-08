@@ -9,8 +9,9 @@ function works on that library's arrays: `numpy.ndarray`, `torch.Tensor` or `jax
 
 Each backend gives you:
 
-- The Array API namespace for its library (`zeros`, `matmul`, `where`, `linalg`, ...),
-  through [array-api-compat](https://github.com/data-apis/array-api-compat).
+- An Array API 2025.12 namespace (`zeros`, `matmul`, `where`, `linalg`, ...).
+  XBArray implements the PyTorch namespace directly, adapts NumPy through
+  [array-api-compat](https://github.com/data-apis/array-api-compat), and adapts JAX's own namespace.
 - The helper functions from [array-api-extra](https://github.com/data-apis/array-api-extra),
   such as `at` for out-of-place index updates.
 - A few things the standard does not cover: explicit random number generators,

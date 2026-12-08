@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Added Array API 2025.12 typing and a paired conformance gate for NumPy, JAX, and Torch. The gate also checks Torch CUDA synchronization, fullgraph, replay, and the 1.1.0 namespace surface.
+- PyTorch `at` preserves assignment broadcasting and complex scalar bits without a CUDA wait. Compressed mask updates retain one wait for RHS validation. PyTorch padding preserves large integer and complex constants, and weighted covariance keeps double-precision accumulation.
+
 - PyTorch `at` scalar updates, `apply_where`, bounded `random_uniform`, and the fixed-shape extra helpers avoid CUDA synchronization. `apply_where` now evaluates both branches before selecting; undefined derivatives in unselected branches may produce NaN gradients. Bounded `random_uniform` preserves fixed-seed streams.
 
 - PyTorch `unique_all` and integer `vecdot` work on CPU and CUDA. `isin` and wider-unsigned sorting and searching no longer depend on missing PyTorch kernels. `clip` with an array bound and a Python bound, `sign`, and scalar `asarray` avoid blocking device transfers or value checks.
