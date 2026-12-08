@@ -172,16 +172,18 @@ def read_allowlist(backend, device):
     for line in (HERE / f"{backend}-xfails.txt").read_text().splitlines():
         if not line or line.startswith("#"):
             continue
-        node, scope, signatures = line.split("\t")
+        node, scope, signatures, *reference = line.split("\t")
         if scope not in ("both", "cpu", "cuda"):
             raise ValueError(f"invalid xfail scope {scope!r}: {node}")
         if scope in (device, "both"):
             if node in allowed:
                 raise ValueError(f"duplicate xfail: {node}")
-            heads = json.loads(signatures)
-            if not isinstance(heads, list) or not heads or not all(isinstance(h, str) and h for h in heads):
+            if len(reference) > 1:
+                raise ValueError(f"extra xfail columns: {node}")
+            heads = [json.loads(col) for col in (signatures, reference[0] if reference else signatures)]
+            if any(not isinstance(side, list) or not side or not all(isinstance(h, str) and h for h in side) for side in heads):
                 raise ValueError(f"missing xfail signatures: {node}")
-            allowed[node] = set(heads)
+            allowed[node] = tuple(set(side) for side in heads)
     return allowed
 
 
@@ -189,13 +191,17 @@ def compare(args, xb, ref):
     allowed = read_allowlist(args.backend, args.device)
     failures = {}
     for node, (outcome, signatures) in xb.items():
-        control, _ = ref[node]
-        if outcome == "failed" and (control != "failed" or set(signatures) - allowed.get(node, set())):
-            failures[node] = f"Unexpected failure (reference={control}): {signatures}"
+        control, control_signatures = ref[node]
+        if outcome == "failed":
+            xb_heads, ref_heads = allowed.get(node, (set(), set()))
+            if set(signatures) - xb_heads:
+                failures[node] = f"Unexpected XBArray failure: {signatures}"
+            elif control != "failed" or set(control_signatures) - ref_heads:
+                failures[node] = f"Reference did not reproduce an allowed failure ({control}): {control_signatures}"
         if outcome == "skipped" and control != "skipped":
             failures[node] = "XBArray skipped a test that ran on the reference"
     for node in allowed:
-        if xb.get(node, (None,))[0] != "failed" or ref.get(node, (None,))[0] != "failed":
+        if node not in failures and (xb.get(node, (None,))[0] != "failed" or ref.get(node, (None,))[0] != "failed"):
             failures[node] = "Unused xfail: requires a failure in both runs for this device"
     for node, reason in sorted(failures.items()):
         print(f"{reason}: {node}")

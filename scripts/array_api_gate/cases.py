@@ -338,4 +338,3 @@ def extras(device):
         'map_fn_over_arrays':a(lambda ns,x:ns.map_fn_over_arrays({'i':(x,'a')},torch.square)),
         'map_fn_over_arrays_ex':a(lambda ns,x: ns.map_fn_over_arrays_ex({'i':x},{'i':x},func=torch.add)),
     }
-

@@ -8,6 +8,7 @@ from collections import Counter
 from functools import partial
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -73,16 +74,23 @@ def check_registry(cases, xpx):
 
 
 def assert_equal(torch, actual, expected):
-    if isinstance(actual, torch.Tensor):
+    def structure(x):
+        for kind in (torch.Tensor, tuple, list, dict):
+            if isinstance(x, kind):
+                return kind
+        return type(x)
+
+    kind = structure(actual)
+    assert kind == structure(expected), f"result type {type(actual).__name__}, expected {type(expected).__name__}"
+    if kind is torch.Tensor:
         torch.testing.assert_close(actual, expected, equal_nan=True)
-    elif isinstance(actual, (tuple, list)):
+    elif kind in (tuple, list):
         # Namedtuple type names are implementation details, fields are not.
-        assert isinstance(expected, type(actual)) or (isinstance(actual, tuple) and isinstance(expected, tuple))
         assert len(actual) == len(expected)
         assert getattr(actual, "_fields", ()) == getattr(expected, "_fields", ())
         for a, b in zip(actual, expected):
             assert_equal(torch, a, b)
-    elif isinstance(actual, dict):
+    elif kind is dict:
         assert actual.keys() == expected.keys()
         for k in actual:
             assert_equal(torch, actual[k], expected[k])
@@ -292,7 +300,7 @@ def worker(args):
             assert waits.total() <= limit, f"{label}: {dict(waits)} exceeds {limit}"
         else:
             torch._dynamo.reset()
-            with torch._dynamo.config.patch(capture_dynamic_output_shape_ops=True):
+            with torch._dynamo.config.patch(disable=False, suppress_errors=False, capture_dynamic_output_shape_ops=True):
                 compiled = torch.compile(call, fullgraph=True, backend="inductor")
                 assert_equal(torch, compiled(inputs), expected)
 
@@ -315,6 +323,14 @@ def main():
     parser.add_argument("--shard", type=int)
     parser.add_argument("--only", nargs="*")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("the gate requires assertions; do not use -O or PYTHONOPTIMIZE")
+    if args.mode == "compile":
+        # Sanitize before importing torch in the parent or a directly invoked worker.
+        for name in tuple(os.environ):
+            if name.startswith(("TORCHDYNAMO_", "TORCH_COMPILE_", "TORCHINDUCTOR_", "AOT_AUTOGRAD_")):
+                del os.environ[name]
+        os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
     if args.mode in ("sync", "capture") and args.device != "cuda":
         parser.error("CUDA is required for sync and capture")
     if args.shards < 1 or (args.shard is not None and not 0 <= args.shard < args.shards):
@@ -322,11 +338,13 @@ def main():
     _, cases = build_cases("cpu")
     if args.shards > len(cases):
         parser.error("more shards than cases")
+    shard_ids = range(args.shards) if args.shard is None else (args.shard,)
+    selected = {n: select_cases(args, cases, n) for n in shard_ids}
     if args.only is not None:
-        unknown = set(args.only) - {case[0] for case in cases}
-        if not args.only or unknown:
-            parser.error(f"--only must name registry cases (unknown: {sorted(unknown)})")
-    shards = [n for n in range(args.shards) if select_cases(args, cases, n)]
+        missing = set(args.only) - {case[0] for shard in selected.values() for case in shard}
+        if not args.only or missing:
+            parser.error(f"--only contains cases not runnable in this mode/shard: {sorted(missing)}")
+    shards = [n for n, shard in selected.items() if shard]
     if not shards or (args.shard is not None and args.shard not in shards):
         parser.error("no cases selected for this mode/shard")
     if args.shard is not None:

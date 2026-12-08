@@ -22,8 +22,10 @@ The `KNOWN_SYNC` bounds apply to the concrete registry inputs, particularly for
 solvers (e.g. 53 `eig` and 42 `eigvals` waits for two 3×3 matrices on the measured
 Torch versions; SVD cases also count a pageable copy in addition to two solver
 waits). Changing matrix sizes or upstream solver software can change those counts.
-CUDA RNG tests compare the streams and
-exercise repeated replay, not compilation of a `torch.Generator`.
+CUDA RNG tests compare the streams and exercise repeated replay, not compilation
+of a `torch.Generator`. The compile gate clears environment overrides for the
+compiler. Run without `-O`; explicit `--only` requests must all be runnable in
+the chosen mode and shard.
 
 For the external conformance suite, clone the [upstream repo][suite], check out
 `a25c14f825288e96304ec5ba8c9c135394c776c6`, and initialize its submodule. Install
@@ -48,8 +50,9 @@ namespace and run settings. Recheck from the interpreter used for that cell.
 
 An XBArray failure must match an allowed **exception type and message head**,
 including every leaf of a Hypothesis exception group. The paired reference must
-also fail the node; the first failing example may differ (e.g. several native
-unsigned operations may fail before checking the result). Allowlist entries are
+also fail the node with a reviewed signature. An optional separate reference
+column records cases where the first failing example differs (e.g. a native
+unsigned operation may fail before checking the result). Allowlist entries are
 scoped to CPU, CUDA, or both, and must be used in every applicable cell. A crash,
 setup or teardown error, unexpected skip, or lost coverage is not an xfail.
 Only JAX/JAXLIB 0.12.1 on CUDA gets the `test_from_dlpack` copy crash waiver;
