@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.1.0/">
+        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.2.0/">
       
       
       
@@ -1933,8 +1933,9 @@ It is built on the <a href="https://data-apis.org/array-api/latest/">Python Arra
 function works on that library's arrays: <code>numpy.ndarray</code>, <code>torch.Tensor</code> or <code>jax.Array</code>.</p>
 <p>Each backend gives you:</p>
 <ul>
-<li>The Array API namespace for its library (<code>zeros</code>, <code>matmul</code>, <code>where</code>, <code>linalg</code>, ...),
-  through <a href="https://github.com/data-apis/array-api-compat">array-api-compat</a>.</li>
+<li>An Array API 2025.12 namespace (<code>zeros</code>, <code>matmul</code>, <code>where</code>, <code>linalg</code>, ...).
+  XBArray implements the PyTorch namespace directly, adapts NumPy through
+  <a href="https://github.com/data-apis/array-api-compat">array-api-compat</a>, and adapts JAX's own namespace.</li>
 <li>The helper functions from <a href="https://github.com/data-apis/array-api-extra">array-api-extra</a>,
   such as <code>at</code> for out-of-place index updates.</li>
 <li>A few things the standard does not cover: explicit random number generators,

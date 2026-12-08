@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.1.0/concepts/backends/">
+        <link rel="canonical" href="https://unienvorg.github.io/XBArray/1.2.0/concepts/backends/">
       
       
         <link rel="prev" href="../">
@@ -595,6 +595,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a backend contains">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pytorch-cuda-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch CUDA waits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -613,6 +630,17 @@
     <span class="md-ellipsis">
       
         Choosing a backend
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pytorch-extras-in-cuda-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch extras in CUDA graphs
       
     </span>
   </a>
@@ -1888,6 +1916,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="What a backend contains">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pytorch-cuda-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch CUDA waits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1906,6 +1951,17 @@
     <span class="md-ellipsis">
       
         Choosing a backend
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pytorch-extras-in-cuda-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch extras in CUDA graphs
       
     </span>
   </a>
@@ -2010,17 +2066,135 @@ attributes. You can use them for <code>isinstance</code> checks or in your own t
 <a href="https://data-apis.org/array-api/latest/API_specification/index.html">Array API Standard</a>:
 array creation (<code>zeros</code>, <code>arange</code>, <code>asarray</code>, ...), element-wise math, <code>matmul</code>,
 <code>where</code>, <code>sort</code>, <code>argsort</code>, the <code>linalg</code> and <code>fft</code> extensions, dtype objects such as
-<code>float32</code>, and <code>__array_api_version__</code>. NumPy and PyTorch get these from
-<code>array_api_compat.numpy</code> and <code>array_api_compat.torch</code>. JAX uses <code>jax.numpy</code>, or
+<code>float32</code>, and <code>__array_api_version__</code>. NumPy gets these from <code>array_api_compat.numpy</code>.
+PyTorch uses XBArray's own namespace, built from native PyTorch functions and
+wrappers, without importing <code>array_api_compat.torch</code>. JAX uses <code>jax.numpy</code>, or
 <code>jax.experimental.array_api</code> on older JAX versions.</p>
 <p><strong>2. array-api-compat helpers.</strong> <code>device(x)</code>, <code>to_device(x, device)</code>, <code>size(x)</code>,
 <code>array_namespace(*xs)</code>, <code>is_array_api_obj(x)</code> and the <code>is_*_array</code> checks.</p>
 <p><strong>3. array-api-extra functions.</strong> Every public function of
 <a href="https://data-apis.org/array-api-extra/">array-api-extra</a>, bound to the backend's
 namespace so you do not pass <code>xp=</code>. Examples are <code>at</code>, <code>isclose</code>, <code>pad</code>, <code>one_hot</code>,
-<code>nunique</code>, <code>cov</code>, <code>kron</code>, <code>sinc</code>, <code>expand_dims</code> and <code>apply_where</code>. The exact set
-depends on the installed array-api-extra version. Where a name exists in both the
-namespace and array-api-extra, the array-api-extra version is the one on the backend.</p>
+<code>nunique</code>, <code>cov</code>, <code>kron</code>, <code>sinc</code> and <code>apply_where</code>. The exact set depends on the
+installed array-api-extra version. Standard Array API names such as <code>expand_dims</code>,
+<code>searchsorted</code>, <code>isin</code> and <code>broadcast_shapes</code> take precedence over extra helpers.
+The 1.1.0 call forms still work: <code>expand_dims(x)</code> inserts axis 0,
+<code>searchsorted</code> accepts batched arrays, <code>isin</code> accepts <code>kind=</code> and <code>xp=</code>,
+and <code>broadcast_shapes</code> accepts <code>None</code> for unknown dimensions.</p>
+<p>On the PyTorch backend, <code>result_type</code> and <code>can_cast</code> follow the standard
+promotion table for defined dtype pairs. This includes mixed unsigned widths
+and supported signed/unsigned pairs: <code>result_type(uint16, uint32)</code> is <code>uint32</code>,
+and <code>result_type(uint16, int16)</code> is <code>int32</code>. <code>can_cast</code> is true only if promotion
+yields the destination dtype for those pairs, so <code>can_cast(float64, float32)</code>
+is false. Dtype queries do not enable missing PyTorch arithmetic kernels.</p>
+<p>On CUDA, scalar elementwise operations either pass the Python scalar directly to
+PyTorch, use a CPU scalar passed by value, or fill a scalar tensor on the device.
+<code>asarray</code> preserves NumPy scalar dtypes in eager mode and during CUDA graph
+capture. For <code>torch.compile</code>, convert NumPy scalars to Python scalars and pass
+an explicit dtype to avoid Dynamo's NumPy-to-Torch input conversion, which
+may synchronize even if the compiled operation itself does not.</p>
+<p><code>linalg.cholesky</code>, <code>inv</code>, <code>solve</code>, and negative <code>matrix_power</code> do not synchronously
+check whether their inputs are positive definite or invertible. Invalid inputs may
+produce non-finite or otherwise invalid results rather than raising.</p>
+<p><code>searchsorted</code>, <code>isin</code>, <code>sort</code>, <code>argsort</code> and comparisons support PyTorch's
+wider unsigned integers through signed keys where native kernels lack support. Mixed <code>uint64</code>
+and signed array dtypes are not specified by the standard. JAX converts a large
+Python integer to the unsigned array's dtype for <code>searchsorted</code> and <code>isin</code> when
+the value fits that dtype but not the default signed integer dtype. Under <code>jit</code>,
+such integers must be literals or static arguments; pass a typed 0-D array for
+a dynamic argument.</p>
+<p>All three backends accept <code>nonzero(x, size=..., fill_value=0)</code>: the indices are
+truncated or padded to <code>size</code>. They also accept <code>repeat(x, repeats, output_size=...)</code>.
+For portable results, <code>output_size</code> must equal the total repeat count. Providing
+a static size avoids the CUDA synchronization used to determine the output size
+on PyTorch, and permits these operations under JAX <code>jit</code>. PyTorch uses a
+same-width signed view to support wider unsigned inputs on older CPU repeat
+kernels without losing any bits.</p>
+<p>On PyTorch, <code>unique_*</code> and <code>nonzero</code> without a static size have data-dependent
+output sizes. <code>unique_*</code> uses the native <code>unique</code> for real and integer arrays,
+and sorts by real and imaginary parts, then uses <code>nonzero</code>, for complex arrays.
+Both paths read the output length once on CUDA (measured on PyTorch 2.11 and
+2.14) and cannot be captured in a CUDA graph. <code>unique_all</code> finds first indices
+with a device scatter and no additional host read. With <code>torch.compile</code> on
+older PyTorch versions, real and integer uniqueness can use the same
+sort-and-<code>nonzero</code> path to work around incorrect inverse/count metadata.
+<code>asarray</code> constructs Python
+scalar inputs directly on the device and transfers host sequences asynchronously;
+create arrays from host sequences before CUDA graph capture. Autograd flags
+are applied to the transferred tensor, not the source. PyTorch fullgraph
+still cannot create a new gradient-tracking leaf with <code>requires_grad=True</code>;
+pass one in from eager code if needed.</p>
+<p>PyTorch still lacks some wider unsigned CUDA kernels, including integer matrix
+multiplication and several array-object arithmetic operators. The XBArray fixes
+apply to namespace functions; they do not patch <code>torch.Tensor</code> operators. JAX
+0.12.1 can crash when importing some GPU DLPack arrays on a different device;
+this also occurs with <code>jax.numpy.from_dlpack</code> directly.</p>
+<h4 id="pytorch-cuda-waits">PyTorch CUDA waits<a class="headerlink" href="#pytorch-cuda-waits" title="Permanent link">&para;</a></h4>
+<p>The release gate checks both sync-debug and a CUDA activity trace to count both waits and blocking copies. The table gives
+waits per call on the tested cases, not a bound for arbitrary shapes or solver
+versions. On Torch 2.11 and 2.14:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th style="text-align: right;">In-call wait</th>
+<th>Alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nonzero</code>, <code>unique_values</code>, <code>unique_counts</code>, <code>unique_inverse</code>, <code>unique_all</code></td>
+<td style="text-align: right;">1</td>
+<td>Supply <code>size=</code> to <code>nonzero</code> when the output shape is known.</td>
+</tr>
+<tr>
+<td><code>repeat</code> with array counts</td>
+<td style="text-align: right;">Up to 2</td>
+<td>Pass the exact <code>output_size=</code> or an integer repeat.</td>
+</tr>
+<tr>
+<td>Compressed <code>at[mask]</code> assignment or arithmetic</td>
+<td style="text-align: right;">1</td>
+<td>For fixed-size values use a scalar update or <code>where</code>; the wait validates the shape.</td>
+</tr>
+<tr>
+<td><code>setdiff1d</code>, <code>union1d</code></td>
+<td style="text-align: right;">1</td>
+<td>Their exact output length depends on the values.</td>
+</tr>
+<tr>
+<td><code>svd</code>, <code>svdvals</code>, <code>pinv</code>, <code>matrix_rank</code>, spectral <code>matrix_norm</code></td>
+<td style="text-align: right;">2 waits + 1 blocking copy</td>
+<td>Native cuSOLVER status reads and a device-to-pageable-host transfer.</td>
+</tr>
+<tr>
+<td><code>eigh</code>, <code>eigvalsh</code></td>
+<td style="text-align: right;">Up to 1</td>
+<td>Native cuSOLVER status read.</td>
+</tr>
+<tr>
+<td><code>eig</code>, <code>eigvals</code></td>
+<td style="text-align: right;">53, 42 respectively for the two-3×3-matrix probe</td>
+<td>The native backend stages results and synchronizes internally; the count scales with input and differs from what sync-debug alone detects.</td>
+</tr>
+<tr>
+<td><code>abbreviate_array</code></td>
+<td style="text-align: right;">Up to 3 in the gate</td>
+<td>It may return a Python scalar.</td>
+</tr>
+</tbody>
+</table>
+<p>CUDA graphs cannot capture the synchronizing cases. Enumerating <code>info.devices()</code>
+and importing DLPack are host boundaries. To capture a draw with an explicit
+Torch <code>Generator</code>, create it outside the graph (and register it on 2.11); Dynamo
+does not compile that object. CPU complex scalar indexed assignment uses pinned
+async staging to preserve the exact sign and non-finite component bits without
+waiting on the device.</p>
+<p><code>array-api-tests</code> also exercises operators on native arrays. XBArray does not
+change their promotion or special-value behavior. For example, mixed wide
+unsigned PyTorch <code>cat</code>/<code>stack</code> and some matrix and indexing kernels may still
+raise. The pinned paired gate enumerates exact cases and their reasons in
+<a href="https://github.com/UniEnvOrg/XBArray/tree/main/scripts/array_api_gate"><code>scripts/array_api_gate</code></a>.</p>
 <p><strong>4. XBArray extras.</strong> The parts the standard does not cover:</p>
 <table>
 <thead>
@@ -2117,6 +2291,34 @@ classes for code written before version 0.0.1a9. New code should import from
 <code>xbarray.backends.*</code>. The PyTorch class was renamed from <code>PytorchComputeBackend</code>
 to <code>PyTorchComputeBackend</code> in 0.0.1a14.</p>
 </div>
+<h2 id="pytorch-extras-in-cuda-graphs">PyTorch extras in CUDA graphs<a class="headerlink" href="#pytorch-extras-in-cuda-graphs" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>at</code> handles scalar updates through full or prefix masks, basic slices, and
+  integer tensor indices without reading the indices on the CPU, including a
+  scalar tensor index in a basic slice tuple. A compressed right-hand side
+  (<code>at(x)[mask].set(values)</code> with one value per selected row) uses one mask
+  compaction for both read and write. Its single host wait preserves validation
+  of the RHS shape. For fixed-shape replacement use <code>where(mask, values, x)</code>.</li>
+<li><code>apply_where</code> evaluates <strong>both</strong> elementwise functions on the full broadcast
+  inputs, then selects the output. Do not use it with branch functions that
+  perform side effects, depend on seeing only the selected subset, or fail on
+  inputs from the other branch. An undefined derivative in the unselected
+  branch can produce a NaN gradient even if the selected value is finite.</li>
+<li><code>nunique</code> returns a count without reading an output size on the host.
+  <code>setdiff1d</code> and <code>union1d</code> return variable-length arrays and still synchronize
+  to allocate the exact result. <code>abbreviate_array</code> also reads array values on
+  the host; moving it into a graph would change its return contract.</li>
+<li><code>cov</code> keeps XBArray's existing double-precision computation and result
+  (<code>float64</code>, or <code>complex128</code> for complex inputs). This differs from native
+  <code>torch.cov</code>, which may keep a narrower dtype and round intermediate weights.
+  Invalid weights or nonpositive degrees of freedom can produce non-finite
+  values without an eager validation error or degrees-of-freedom warning.</li>
+<li>Bounded <code>random_uniform</code> computes the upper clipping bound on the CPU without
+  reading the device. Fixed-seed results and generator state are unchanged.
+  CUDA graph capture/replay works with the generator registered on PyTorch
+  versions that require registration; passing an explicit <code>torch.Generator</code>
+  is not supported by <code>torch.compile</code> fullgraph.</li>
+</ul>
 <h2 id="updating-arrays-without-in-place-writes">Updating arrays without in-place writes<a class="headerlink" href="#updating-arrays-without-in-place-writes" title="Permanent link">&para;</a></h2>
 <p>JAX arrays are immutable, so <code>x[i] = v</code> fails on the JAX backend. Use <code>at</code> from
 array-api-extra. By default it may write into <code>x</code> (NumPy, PyTorch) or return a new

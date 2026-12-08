@@ -1,143 +1,143 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/SUMMARY/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/SUMMARY/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/getting-started/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/getting-started/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/jax/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/jax/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/numpy/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/numpy/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/pytorch/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/pytorch/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/base/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/base/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/jax/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/jax/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/numpy/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/numpy/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/pytorch/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/pytorch/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/backends/utils/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/backends/utils/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/pointcloud/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/pointcloud/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/pointcloud/base/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/pointcloud/base/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/pointcloud/jax/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/pointcloud/jax/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/pointcloud/numpy/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/pointcloud/numpy/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/pointcloud/pytorch/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/pointcloud/pytorch/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/rotation_conversions/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/rotation_conversions/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/rotation_conversions/base/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/rotation_conversions/base/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/rotation_conversions/jax/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/rotation_conversions/jax/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/rotation_conversions/numpy/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/rotation_conversions/numpy/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/api/xbarray/transformations/rotation_conversions/pytorch/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/api/xbarray/transformations/rotation_conversions/pytorch/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/backends/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/backends/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/devices-and-dtypes/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/devices-and-dtypes/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/interop/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/interop/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/random/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/random/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/concepts/typing/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/concepts/typing/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/guides/backend-agnostic-code/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/guides/backend-agnostic-code/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/guides/development/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/guides/development/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/guides/point-clouds/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/guides/point-clouds/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
     <url>
-         <loc>https://unienvorg.github.io/XBArray/1.1.0/guides/rotation-conversions/</loc>
+         <loc>https://unienvorg.github.io/XBArray/1.2.0/guides/rotation-conversions/</loc>
          <lastmod>2026-12-08</lastmod>
     </url>
 </urlset>
