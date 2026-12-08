@@ -14,7 +14,9 @@ from array_api_compat.common import _aliases
 from array_api_compat.common._typing import NestedSequence, SupportsBufferProtocol
 from ._typing import ARRAY_TYPE as Array, DEVICE_TYPE as Device, DTYPE_TYPE as DType
 
-from ._dtypes import _PY_SCALARS as _py_scalars, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type
+from ._dtypes import (
+    _COMPLEX_FOR_FLOAT, _PY_SCALARS as _py_scalars, _SIGNED, _STANDARD, _UNSIGNED, can_cast, result_type,
+)
 
 _int_dtypes = frozenset((*_SIGNED, *_UNSIGNED))
 
@@ -84,6 +86,18 @@ def _scalar_tensor(value, other, tier):
     return torch.full((), value, dtype=dtype, device=other.device)
 
 
+def searchsorted(x1, x2, /, *, side="left", sorter=None, **kwargs):
+    if sorter is not None:
+        if not isdtype(sorter.dtype, "integral"):
+            raise TypeError("searchsorted sorter must have an integer dtype")
+        if sorter.shape != x1.shape:
+            raise ValueError("searchsorted sorter must have the same shape as the sorted keys")
+        # Avoid the native sorter's range check, which reads device values.
+        # Valid sorters are permutations; gather checks invalid indices as usual.
+        x1 = torch.gather(x1, -1, sorter.to(torch.int64))
+    return torch.searchsorted(x1, x2, side=side, **kwargs)
+
+
 # Basic renames
 bitwise_invert = torch.bitwise_not
 newaxis = None
@@ -139,6 +153,14 @@ def asarray(
     # https://github.com/pytorch/pytorch/issues/150199
     if device is None and isinstance(obj, torch.Tensor):
         device = obj.device
+    if isinstance(obj, _py_scalars) and copy is not False:
+        destination = torch.get_default_device() if device is None else torch.device(device)
+        if destination.type == "cuda":
+            if dtype is None and isinstance(obj, complex):
+                real_dtype = torch.get_default_dtype()
+                dtype = torch.complex64 if real_dtype == torch.bfloat16 else _COMPLEX_FOR_FLOAT[real_dtype]
+            result = torch.full((), obj, dtype=dtype, device=destination)
+            return torch.asarray(result, dtype=dtype, device=destination, **kwargs) if kwargs else result
     return torch.asarray(obj, dtype=dtype, device=device, copy=copy, **kwargs)
 
 
@@ -829,17 +851,30 @@ def clip(
             return torch.full_like(x, fill_value=torch.nan)
         return torch.clamp(x, min, max, **kwargs)
 
-    # pytorch has (tensor, tensor, tensor) and (tensor, scalar, scalar) signatures,
-    # but does not accept (tensor, scalar, tensor)
-    a_min = min
-    if min is not None and min_is_scalar:
-        a_min = torch.as_tensor(min, dtype=x.dtype, device=x.device)
+    if min_is_scalar != max_is_scalar and min is not None and max is not None:
+        # The mixed overload does not exist in Torch. Keep the scalar in
+        # the scalar overload and apply the upper bound last, as clamp does.
+        if min_is_scalar:
+            min = _clip_scalar_bound(min, x.dtype)
+        else:
+            max = _clip_scalar_bound(max, x.dtype)
+        if (min_is_scalar and math.isnan(min)) or (max_is_scalar and math.isnan(max)):
+            bound = max if min_is_scalar else min
+            result = torch.full_like(torch.clamp(x, min=bound), torch.nan)
+            out = kwargs.get("out")
+            return result if out is None else out.copy_(result)
+        return torch.clamp(torch.clamp(x, min=min), max=max, **kwargs)
+    return torch.clamp(x, min, max, **kwargs)
 
-    a_max = max
-    if max is not None and max_is_scalar:
-        a_max = torch.as_tensor(max, dtype=x.dtype, device=x.device)
 
-    return torch.clamp(x, a_min, a_max, **kwargs)
+def _clip_scalar_bound(bound, dtype):
+    if dtype in _int_dtypes:
+        # The old mixed-bound path converted this scalar to the input dtype.
+        bound = int(bound)
+        info = torch.iinfo(dtype)
+        if not info.min <= bound <= info.max:
+            raise RuntimeError(f"clip bound {bound} does not fit {dtype}")
+    return bound
 
 
 def sign(x: Array, /) -> Array:
@@ -899,4 +934,4 @@ __all__ = ['asarray', 'result_type', 'can_cast',
            'UniqueAllResult', 'UniqueCountsResult', 'UniqueInverseResult',
            'unique_all', 'unique_counts', 'unique_inverse', 'unique_values',
            'matmul', 'matrix_transpose', 'vecdot', 'tensordot', 'isdtype',
-           'take', 'take_along_axis', 'sign', 'finfo', 'iinfo', 'repeat', 'meshgrid']
+           'take', 'take_along_axis', 'sign', 'finfo', 'iinfo', 'repeat', 'meshgrid', 'searchsorted']

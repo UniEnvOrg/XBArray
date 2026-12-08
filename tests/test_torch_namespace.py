@@ -82,3 +82,62 @@ def test_torch_namespace_cuda_graph_gates(torch_namespaces, name):
         captured = call(*args)
     graph.replay()
     torch.testing.assert_close(captured, expected, equal_nan=True)
+
+
+@pytest.mark.cuda
+@pytest.mark.parametrize("variant", ["scalar_array", "typed_scalar", "clip_lower", "clip_upper",
+                                   "searchsorted_int32", "searchsorted_int64"])
+def test_scalar_creation_mixed_clip_and_sorter_graphs(torch_namespaces, variant):
+    torch, xp, _ = torch_namespaces
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    a = torch.tensor([4., 1., 3., 2.], device="cuda")
+    b = torch.tensor([2., 2.5, 1., 3.], device="cuda")
+    sorter_dtype = torch.int32 if variant.endswith("int32") else torch.int64
+    sorter = torch.tensor([1, 3, 2, 0], dtype=sorter_dtype, device="cuda")
+
+    def f(a, b, sorter):
+        if variant == "scalar_array":
+            return xp.asarray(2.5, device=a.device)
+        if variant == "typed_scalar":
+            return xp.asarray(2, dtype=torch.int16, device=a.device)
+        if variant == "clip_lower":
+            return xp.clip(a, 1.5, b)
+        if variant == "clip_upper":
+            return xp.clip(a, b, 2.5)
+        return xp.searchsorted(a, b, sorter=sorter)
+
+    expected_values = {"scalar_array": (2.5, torch.float32), "typed_scalar": (2, torch.int16),
+                       "clip_lower": ([2., 1.5, 1., 2.], torch.float32),
+                       "clip_upper": ([2.5, 2.5, 2.5, 2.5], torch.float32)}
+    value, dtype = expected_values.get(variant, ([1, 2, 0, 2], torch.int64))
+    expected = torch.tensor(value, dtype=dtype, device=a.device)
+    args = (a, b, sorter)
+    torch._dynamo.reset()
+    compiled = torch.compile(f, fullgraph=True, backend="inductor")
+    torch.testing.assert_close(compiled(*args), expected)
+    mode = torch.cuda.get_sync_debug_mode()
+    try:
+        torch.cuda.set_sync_debug_mode("error")
+        eager, traced = f(*args), compiled(*args)
+    finally:
+        torch.cuda.set_sync_debug_mode(mode)
+    torch.testing.assert_close(eager, expected)
+    torch.testing.assert_close(traced, expected)
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        captured = f(*args)
+    graph.replay()
+    torch.testing.assert_close(captured, expected)
+    with pytest.raises(ValueError):
+        xp.asarray(2, device=a.device, copy=False)
+
+
+def test_searchsorted_integer_sorter_cpu(torch_namespaces):
+    torch, xp, _ = torch_namespaces
+    keys = torch.tensor([[4, 1, 3, 2], [8, 7, 5, 6]])
+    values = torch.tensor([[2, 4], [7, 4]])
+    for dtype in (torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8,
+                  torch.uint16, torch.uint32, torch.uint64):
+        sorter = torch.tensor([[1, 3, 2, 0], [2, 3, 1, 0]], dtype=dtype)
+        torch.testing.assert_close(xp.searchsorted(keys, values, sorter=sorter), torch.tensor([[1, 3], [2, 0]]))
