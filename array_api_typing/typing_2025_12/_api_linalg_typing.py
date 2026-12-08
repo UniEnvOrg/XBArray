@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Protocol, TypeVar, Optional, Any, Tuple, Union, Type, TypedDict, List, Literal, Sequence
 from abc import abstractmethod
 from ._array_typing import *
@@ -602,7 +604,7 @@ class ArrayAPILinalgNamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAM
     def qr(
         self,
         x: _NAMESPACE_ARRAY, /, *, mode: Literal["reduced", "complete"] = "reduced"
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> QRResult[_NAMESPACE_ARRAY]:
         r"""
         Returns the QR decomposition of a full column rank matrix (or a stack of matrices).
 
@@ -668,7 +670,7 @@ class ArrayAPILinalgNamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAM
     def slogdet(
         self,
         x: _NAMESPACE_ARRAY, /
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> SlogdetResult[_NAMESPACE_ARRAY]:
         r"""
         Returns the sign and the natural logarithm of the absolute value of the determinant of a square matrix (or a stack of square matrices) ``x``.
 
@@ -770,7 +772,7 @@ class ArrayAPILinalgNamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAM
     def svd(
         self,
         x: _NAMESPACE_ARRAY, /, *, full_matrices: bool = True
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> SVDResult[_NAMESPACE_ARRAY]:
         r"""
         Returns a singular value decomposition (SVD) of a matrix (or a stack of matrices) ``x``.
 

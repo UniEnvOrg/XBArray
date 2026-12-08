@@ -150,6 +150,28 @@ class ArrayAPINamespace(ArrayAPICompatNamespace[_NAMESPACE_ARRAY, _NAMESPACE_DEV
         """
         pass
     
+    @abstractmethod
+    def broadcast_shapes(self, *shapes: Tuple[Optional[float], ...]) -> Tuple[Optional[int], ...]:
+        """Compute the common shape; NaN and None denote unknown dimensions."""
+        ...
+
+    @abstractmethod
+    def expand_dims(self, x: _NAMESPACE_ARRAY, /, axis: Union[int, Tuple[int, ...]] = 0) -> _NAMESPACE_ARRAY:
+        """Insert dimensions, at axis 0 if omitted."""
+        ...
+
+    @abstractmethod
+    def nonzero(self, x: _NAMESPACE_ARRAY, /, *, size: Optional[int] = None,
+                fill_value: int = 0) -> Tuple[_NAMESPACE_ARRAY, ...]:
+        """Find nonzero indices, optionally padding or truncating to size."""
+        ...
+
+    @abstractmethod
+    def repeat(self, x: _NAMESPACE_ARRAY, repeats: Union[int, _NAMESPACE_ARRAY], /, *,
+               axis: Optional[int] = None, output_size: Optional[int] = None) -> _NAMESPACE_ARRAY:
+        """Repeat elements with an optional known total output size."""
+        ...
+
     def cov(
         self,
         m: _NAMESPACE_ARRAY,
@@ -495,8 +517,10 @@ class ArrayAPINamespace(ArrayAPICompatNamespace[_NAMESPACE_ARRAY, _NAMESPACE_DEV
     https://github.com/data-apis/array-api-extra/blob/main/src/array_api_extra/_delegation.py
     """
     def isclose(
+        self,
         a: Union[_NAMESPACE_ARRAY, int, float, complex],
         b: Union[_NAMESPACE_ARRAY, int, float, complex],
+        /,
         *,
         rtol: float = 1e-05,
         atol: float = 1e-08,

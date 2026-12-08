@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Protocol, TypeVar, Optional, Any, Tuple, Union, Type, TypedDict, List, Literal, Sequence
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -25,25 +27,25 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     Constants
     https://github.com/data-apis/array-api/blob/main/src/array_api_stubs/_2025_12/constants.py
     """
-    @property
-    def e(self) -> float:
-        return const.e
+    bool: _NAMESPACE_DTYPE
+    int8: _NAMESPACE_DTYPE
+    int16: _NAMESPACE_DTYPE
+    int32: _NAMESPACE_DTYPE
+    int64: _NAMESPACE_DTYPE
+    uint8: _NAMESPACE_DTYPE
+    uint16: _NAMESPACE_DTYPE
+    uint32: _NAMESPACE_DTYPE
+    uint64: _NAMESPACE_DTYPE
+    float32: _NAMESPACE_DTYPE
+    float64: _NAMESPACE_DTYPE
+    complex64: _NAMESPACE_DTYPE
+    complex128: _NAMESPACE_DTYPE
 
-    @property
-    def inf(self) -> float:
-        return const.inf
-
-    @property
-    def nan(self) -> float:
-        return const.nan
-
-    @property
-    def newaxis(self) -> None:
-        return const.newaxis
-
-    @property
-    def pi(self) -> float:
-        return const.pi
+    e: float = const.e
+    inf: float = const.inf
+    nan: float = const.nan
+    newaxis: None = const.newaxis
+    pi: float = const.pi
 
     """
     __array_namespace_info__ typings
@@ -52,7 +54,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     @abstractmethod
     def __array_namespace_info__(
         self
-    ) -> Info:
+    ) -> Info[_NAMESPACE_DEVICE, _NAMESPACE_DTYPE]:
         """
         Returns a namespace with Array API namespace inspection utilities.
 
@@ -214,7 +216,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def empty_like(
         self,
         x: _NAMESPACE_ARRAY, /, *, dtype: Optional[_NAMESPACE_DTYPE] = None, device: Optional[_NAMESPACE_DEVICE] = None
-    ) -> _NAMESPACE_DEVICE:
+    ) -> _NAMESPACE_ARRAY:
         """
         Returns an uninitialized array with the same ``shape`` as an input array ``x``.
 
@@ -815,7 +817,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def finfo(
         self,
         type: Union[_NAMESPACE_DTYPE, _NAMESPACE_ARRAY], /
-    ) -> finfo_object:
+    ) -> finfo_object[_NAMESPACE_DTYPE]:
         """
         Machine limits for floating-point data types.
 
@@ -869,7 +871,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def iinfo(
         self,
         type: Union[_NAMESPACE_DTYPE, _NAMESPACE_ARRAY], /
-    ) -> iinfo_object:
+    ) -> iinfo_object[_NAMESPACE_DTYPE]:
         """
         Machine limits for integer data types.
 
@@ -5103,7 +5105,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def unique_all(
         self,
         x: _NAMESPACE_ARRAY, /
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY, _NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> UniqueAllResult[_NAMESPACE_ARRAY]:
         """
         Returns the unique elements of an input array ``x``, the first occurring indices for each unique element in ``x``, the indices from the set of unique elements that reconstruct ``x``, and the corresponding counts for each unique element in ``x``.
 
@@ -5155,7 +5157,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def unique_counts(
         self,
         x: _NAMESPACE_ARRAY, /
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> UniqueCountsResult[_NAMESPACE_ARRAY]:
         """
         Returns the unique elements of an input array ``x`` and the corresponding counts for each unique element in ``x``.
 
@@ -5203,7 +5205,7 @@ class ArrayAPINamespace(Protocol[_NAMESPACE_ARRAY, _NAMESPACE_DEVICE, _NAMESPACE
     def unique_inverse(
         self,
         x: _NAMESPACE_ARRAY, /
-    ) -> Tuple[_NAMESPACE_ARRAY, _NAMESPACE_ARRAY]:
+    ) -> UniqueInverseResult[_NAMESPACE_ARRAY]:
         """
         Returns the unique elements of an input array ``x`` and the indices from the set of unique elements that reconstruct ``x``.
 
