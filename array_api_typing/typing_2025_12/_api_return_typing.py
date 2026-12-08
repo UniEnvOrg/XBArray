@@ -42,7 +42,7 @@ Capabilities = TypedDict(
     {
         "boolean indexing": bool,
         "data-dependent shapes": bool,
-        "max rank": Optional[int],
+        "max dimensions": Optional[int],
     },
 )
 

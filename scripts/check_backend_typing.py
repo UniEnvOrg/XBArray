@@ -12,6 +12,8 @@ from xbarray.backends.pytorch import PyTorchComputeBackend
 
 
 if TYPE_CHECKING:
+    from xbarray.backends._implementations.jax import DEVICE_TYPE as JaxDevice
+
     class CustomBackend(NumpyComputeBackend):
         pass
 
@@ -38,7 +40,12 @@ if TYPE_CHECKING:
         assert_type(torch_backend.nonzero(b, size=3, fill_value=-1), tuple[torch.Tensor, ...])
         assert_type(torch_backend.repeat(b, 1, output_size=3), torch.Tensor)
 
+        jax_info = JaxComputeBackend.__array_namespace_info__()
+        assert_type(jax_info.default_device(), JaxDevice | None)
+        assert_type(jax_info.devices(), tuple[JaxDevice | None, ...])
+        assert_type(jax_info.capabilities()['max dimensions'], int | None)
         info = torch_backend.__array_namespace_info__()
+        assert_type(info.capabilities()['max dimensions'], int | None)
         assert_type(info.default_device(), torch.device)
         assert_type(info.devices(), tuple[torch.device, ...])
         assert_type(info.default_dtypes()['indexing'], torch.dtype)
@@ -61,8 +68,11 @@ def check_runtime():
 
     backends: tuple[Any, ...] = (NumpyComputeBackend, PyTorchComputeBackend, JaxComputeBackend)
     for backend in backends:
+        info = backend.__array_namespace_info__()
+        assert 'max dimensions' in info.capabilities(), backend.__name__
+        assert info.default_device() in info.devices(), backend.__name__
         for value, protocol in ((backend, ComputeBackend), (backend.random, RNGBackend),
-                                (backend.__array_namespace_info__(), Info),
+                                (info, Info),
                                 (backend.fft, ArrayAPIFFTNamespace), (backend.linalg, ArrayAPILinalgNamespace)):
             missing = sorted(name for name in get_protocol_members(protocol) if not hasattr(value, name))
             assert not missing, f"{backend.__name__}/{protocol.__name__}: missing {missing}"

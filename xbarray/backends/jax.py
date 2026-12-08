@@ -8,7 +8,10 @@ if TYPE_CHECKING:
     from array_api_typing.typing_2025_12._api_linalg_typing import ArrayAPILinalgNamespace
     from .base import RNGBackend
 
-    class _JaxComputeBackendMeta(ComputeBackendImplCls[jax_impl.ARRAY_TYPE, jax_impl.DEVICE_TYPE, jax_impl.DTYPE_TYPE, jax_impl.RNG_TYPE]):
+    # JAX inspection includes the uncommitted device alongside concrete devices.
+    _JaxDevice = jax_impl.DEVICE_TYPE | None
+
+    class _JaxComputeBackendMeta(ComputeBackendImplCls[jax_impl.ARRAY_TYPE, _JaxDevice, jax_impl.DTYPE_TYPE, jax_impl.RNG_TYPE]):
         bool: jax_impl.DTYPE_TYPE
         int8: jax_impl.DTYPE_TYPE
         int16: jax_impl.DTYPE_TYPE
@@ -22,9 +25,9 @@ if TYPE_CHECKING:
         float64: jax_impl.DTYPE_TYPE
         complex64: jax_impl.DTYPE_TYPE
         complex128: jax_impl.DTYPE_TYPE
-        fft: ArrayAPIFFTNamespace[jax_impl.ARRAY_TYPE, jax_impl.DEVICE_TYPE, jax_impl.DTYPE_TYPE]
-        linalg: ArrayAPILinalgNamespace[jax_impl.ARRAY_TYPE, jax_impl.DEVICE_TYPE, jax_impl.DTYPE_TYPE]
-        random: RNGBackend[jax_impl.ARRAY_TYPE, jax_impl.DEVICE_TYPE, jax_impl.DTYPE_TYPE, jax_impl.RNG_TYPE]
+        fft: ArrayAPIFFTNamespace[jax_impl.ARRAY_TYPE, _JaxDevice, jax_impl.DTYPE_TYPE]
+        linalg: ArrayAPILinalgNamespace[jax_impl.ARRAY_TYPE, _JaxDevice, jax_impl.DTYPE_TYPE]
+        random: RNGBackend[jax_impl.ARRAY_TYPE, _JaxDevice, jax_impl.DTYPE_TYPE, jax_impl.RNG_TYPE]
 else:
     _JaxComputeBackendMeta = ComputeBackendImplCls[jax_impl.ARRAY_TYPE, jax_impl.DEVICE_TYPE, jax_impl.DTYPE_TYPE, jax_impl.RNG_TYPE]
 
