@@ -60,13 +60,24 @@ may synchronize even if the compiled operation itself does not.
 check whether their inputs are positive definite or invertible. Invalid inputs may
 produce non-finite or otherwise invalid results rather than raising.
 
-**Upstream limitations.** On PyTorch 2.11–2.14, `searchsorted` lacks kernels
-for `uint16`, `uint32` and `uint64`, and `isin` lacks some kernels and dtype
-promotions for those types (which combinations fail depends on the device).
-JAX converts a large Python integer to the unsigned array's dtype for
-`searchsorted` and `isin` when the value fits that dtype but not the default
-signed integer dtype. Under `jit`, such integers must be literals or static
-arguments; pass a typed 0-D array for a dynamic argument.
+`searchsorted`, `isin`, `sort`, `argsort` and comparisons support PyTorch's
+wider unsigned integers through signed keys where native kernels lack support. Mixed `uint64`
+and signed array dtypes are not specified by the standard. JAX converts a large
+Python integer to the unsigned array's dtype for `searchsorted` and `isin` when
+the value fits that dtype but not the default signed integer dtype. Under `jit`,
+such integers must be literals or static arguments; pass a typed 0-D array for
+a dynamic argument.
+
+All three backends accept `nonzero(x, size=..., fill_value=0)`: the indices are
+truncated or padded to `size`. They also accept `repeat(x, repeats, output_size=...)`.
+For portable results, `output_size` must equal the total repeat count. Providing
+a static size avoids the CUDA synchronization used to determine the output size
+on PyTorch, and permits these operations under JAX `jit`.
+
+On PyTorch, `unique_*` and `nonzero` without a static size have data-dependent
+output sizes and cannot be captured in a CUDA graph. `asarray` constructs Python
+scalar inputs directly on the device and transfers host sequences asynchronously;
+create arrays from host sequences before CUDA graph capture.
 
 **4. XBArray extras.** The parts the standard does not cover:
 

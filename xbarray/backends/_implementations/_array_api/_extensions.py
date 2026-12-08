@@ -33,7 +33,7 @@ def _searchsorted(native, namespace):
     def searchsorted(x1, x2, /, *, side="left", sorter=None, xp=_UNSET, **kwargs):
         """Find insertion indices, also supporting batched array inputs."""
         if sorter is None and not kwargs:
-            if xp is not _UNSET:
+            if xp is not _UNSET and xp is not namespace:
                 return _extra.searchsorted(x1, x2, side=side, xp=xp)
             if batch_fallback and getattr(x1, "ndim", 0) > 1:
                 return _extra.searchsorted(x1, x2, side=side, xp=namespace)

@@ -11,6 +11,7 @@ from .._array_api import array_api_extra, partial
 
 _bind_extras(globals(), compat_module)
 
+from ._static import nonzero, repeat
 from ._typing import *
 from ._extra import *
 __import__(__package__ + ".random")
