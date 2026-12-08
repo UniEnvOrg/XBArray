@@ -28,7 +28,8 @@ def create_diagonal(x, /, *, offset=0, xp=None):
         return _extra.create_diagonal(x, offset=offset, xp=xp)
     if x.ndim == 0:
         raise ValueError("x must be at least 1-dimensional")
-    return torch.diag_embed(x, offset=offset)
+    out = torch.diag_embed(_xp._signed_storage(x), offset=offset)
+    return out if out.dtype == x.dtype else out.view(x.dtype)
 
 
 def pad(x, pad_width, mode="constant", *, constant_values=0, xp=None):
@@ -40,7 +41,29 @@ def pad(x, pad_width, mode="constant", *, constant_values=0, xp=None):
         pad_width = [(pad_width, pad_width)] * x.ndim
     elif isinstance(pad_width, tuple) and len(pad_width) == 2 and all(isinstance(i, int) for i in pad_width):
         pad_width = [pad_width] * x.ndim
-    return torch.nn.functional.pad(x, tuple(w for pair in reversed(pad_width) for w in pair), value=constant_values)
+    if len(pad_width) != x.ndim or any(len(pair) != 2 for pair in pad_width):
+        raise ValueError("pad_width must provide a (before, after) pair for every dimension")
+    if any(before < 0 or after < 0 for before, after in pad_width):
+        raise ValueError("pad widths must be non-negative")
+    dtype = x.dtype
+    x = _xp._signed_storage(x)
+    if x.dtype != dtype:
+        # Fill and concatenate same-width storage; native put/cat does not
+        # consistently support wider unsigned dtypes, and Scalar cannot carry
+        # Python uint64 values above INT64_MAX through all Torch versions.
+        bits = torch.iinfo(dtype).bits
+        if (1 << (bits - 1)) <= constant_values < (1 << bits):
+            constant_values = int(constant_values) - (1 << bits)
+    if not any(before or after for before, after in pad_width):
+        x = x.clone()
+    for axis, (before, after) in enumerate(pad_width):
+        if before or after:
+            def fill(width):
+                shape = (*x.shape[:axis], width, *x.shape[axis + 1:])
+                return torch.full(shape, constant_values, dtype=x.dtype, device=x.device)
+
+            x = torch.cat((fill(before), x, fill(after)), dim=axis)
+    return x if x.dtype == dtype else x.view(dtype)
 
 
 def _nan_extreme(op, identity, x, axis):
@@ -84,17 +107,11 @@ def cov(m, /, *, axis=-1, correction=1, fweights=None, aweights=None, xp=None):
         raise IndexError(f"axis {axis} is out of bounds for array of dimension {m.ndim}")
     if m.ndim > 1:
         m = m.movedim(axis, -1)
-    original_ndim = m.ndim
-    m = torch.atleast_2d(m)
-    # xpx delegates ordinary matrices with integral correction to torch.cov,
-    # preserving floating precision. Fractional/batched calls use double.
-    native_dtype = original_ndim <= 2 and float(correction).is_integer()
-    if not native_dtype:
-        m = m.to(_xp.result_type(m.dtype, torch.float64) if m.dtype.is_complex else torch.float64)
-    elif not (m.dtype.is_floating_point or m.dtype.is_complex):
-        m = m.to(torch.get_default_dtype())
-    if native_dtype and aweights is not None:
-        m = m.to(_xp.result_type(m.dtype, aweights.dtype))
+    # The pre-native XBArray path used xpx's generic covariance: double
+    # precision for both the weights and the moments, even for fp16 input.
+    # Keep that output dtype as well as the accumulation precision; native
+    # torch.cov instead uses the input dtypes and can round intermediate weights.
+    m = torch.atleast_2d(m).to(torch.complex128 if m.dtype.is_complex else torch.float64)
     real_dtype = m.real.dtype if m.dtype.is_complex else m.dtype
     for name, weight in (("fweights", fweights), ("aweights", aweights)):
         if weight is not None and weight.shape != (m.shape[-1],):
@@ -140,7 +157,16 @@ def setdiff1d(x1, x2, /, *, assume_unique=False, xp=None):
     if xp is not None and xp is not _namespace:
         return _extra.setdiff1d(x1, x2, assume_unique=assume_unique, xp=xp)
     if not isinstance(x1, torch.Tensor):
-        x1 = _xp._fill_scalar(x1, _xp.result_type(x2, x1), x2.device)
+        # xpx uses the array dtype only when it is compatible with the
+        # Python scalar's kind. In particular True is not an integer scalar.
+        dtype = x2.dtype
+        match = {
+            bool: dtype == torch.bool,
+            int: dtype != torch.bool,
+            float: dtype.is_floating_point or dtype.is_complex,
+            complex: dtype.is_complex,
+        }
+        x1 = _xp._fill_scalar(x1, dtype if match.get(type(x1), False) else None, x2.device)
     values = x1.reshape(-1) if assume_unique else _sort_flat(x1)
     keep = _xp.isin(values, x2, invert=True)
     if not assume_unique:

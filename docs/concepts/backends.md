@@ -166,10 +166,11 @@ retry the import.
 ## PyTorch extras in CUDA graphs
 
 - `at` handles scalar updates through full or prefix masks, basic slices, and
-  integer tensor indices without reading the indices on the CPU. A compressed
-  right-hand side (`at(x)[mask].set(values)` where there is one value per selected
-  element) still goes through PyTorch's data-dependent boolean indexing. For
-  fixed-shape replacement arrays, use `where(mask, values, x)` instead.
+  integer tensor indices without reading the indices on the CPU, including a
+  scalar tensor index in a basic slice tuple. A compressed right-hand side
+  (`at(x)[mask].set(values)` with one value per selected row) uses one mask
+  compaction for both read and write. Its single host wait preserves validation
+  of the RHS shape. For fixed-shape replacement use `where(mask, values, x)`.
 - `apply_where` evaluates **both** elementwise functions on the full broadcast
   inputs, then selects the output. Do not use it with branch functions that
   perform side effects, depend on seeing only the selected subset, or fail on
@@ -179,9 +180,11 @@ retry the import.
   `setdiff1d` and `union1d` return variable-length arrays and still synchronize
   to allocate the exact result. `abbreviate_array` also reads array values on
   the host; moving it into a graph would change its return contract.
-- Weighted `cov` avoids a host check on the normalization factor. Invalid
-  weights or nonpositive degrees of freedom can produce non-finite values;
-  do not rely on an eager validation error or degrees-of-freedom warning.
+- `cov` keeps XBArray's existing double-precision computation and result
+  (`float64`, or `complex128` for complex inputs). This differs from native
+  `torch.cov`, which may keep a narrower dtype and round intermediate weights.
+  Invalid weights or nonpositive degrees of freedom can produce non-finite
+  values without an eager validation error or degrees-of-freedom warning.
 - Bounded `random_uniform` computes the upper clipping bound on the CPU without
   reading the device. Fixed-seed results and generator state are unchanged.
   CUDA graph capture/replay works with the generator registered on PyTorch

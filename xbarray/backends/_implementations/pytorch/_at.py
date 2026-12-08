@@ -1,4 +1,4 @@
-"""Torch indexed updates without materializing compressed boolean masks."""
+"""Torch indexed updates without host reads for fixed-shape indices."""
 from operator import iadd, imul, ipow, isub, itruediv
 
 import array_api_extra as _extra
@@ -18,6 +18,85 @@ def _value(op, x, y):
         # where evaluates unselected elements.
         return _INPLACE[op](x.clone(), y)
     return _OPS[op](x, y).to(x.dtype)
+
+
+_FULL = slice(None)
+
+
+def _full_slice(i):
+    return isinstance(i, slice) and i == _FULL
+
+
+def _index_tensor(i):
+    return isinstance(i, torch.Tensor) and i.dtype in (torch.int32, torch.int64)
+
+
+def _scalar_index_view(x, idx):
+    """Select the basic parts of a tuple, leaving its device scalar axis intact."""
+    count = sum(i is not None and i is not Ellipsis for i in idx)
+    before = []
+    after = []
+    parts = before
+    index = None
+    ellipsis = False
+    for i in idx:
+        if i is Ellipsis and not ellipsis:
+            parts.extend([_FULL] * (x.ndim - count))
+            ellipsis = True
+        elif i is None or isinstance(i, slice) or type(i) is int:
+            parts.append(i)
+        elif index is None and _index_tensor(i) and i.ndim == 0:
+            index = i
+            parts = after
+        else:
+            return None
+    if index is not None and count <= x.ndim:
+        axis = sum(type(i) is not int for i in before)
+        return x[(*before, _FULL, *after)], axis, index
+    return None
+
+
+def _index_update(x, axis, index, op, y):
+    i = index.reshape(-1).to(torch.int64)
+    if op == "set" and not isinstance(y, torch.Tensor):
+        x.index_fill_(axis, i, y)
+        return
+    i = torch.where(i < 0, i + x.shape[axis], i)
+    if op == "set":
+        if index.ndim == 0:
+            shape = (*x.shape[:axis], *x.shape[axis + 1:])
+            if not shape and y.numel() == 1:
+                y = y.reshape(())
+            value = y.expand(shape).unsqueeze(axis)
+        else:
+            value = y.expand(i.shape[0], *x.shape[1:])
+    else:
+        value = _value(op, x.index_select(axis, i).squeeze(axis), y).unsqueeze(axis)
+    x.index_copy_(axis, i, value)
+
+
+def _masked_update(x, mask, op, y):
+    if op == "set" and not isinstance(y, torch.Tensor):
+        x.masked_fill_(mask, y)
+        return
+    # A zero-stride dimension has shared storage. For a scalar update all
+    # selected aliases get the same value; update that storage only once.
+    for axis, stride in enumerate(x.stride()):
+        if stride == 0 and x.shape[axis] > 1:
+            x = x.narrow(axis, 0, 1)
+            if mask.shape[axis] != 1:
+                mask = mask.any(dim=axis, keepdim=True)
+    if op == "set":
+        value = y
+    else:
+        # Mask the operands as well as the result: 0 * NaN in a backward
+        # kernel otherwise leaks a gradient from the inactive branch (e.g. pow).
+        one = torch.ones((), dtype=x.dtype, device=x.device)
+        base = _xp.where(mask, x, one)
+        if isinstance(y, torch.Tensor) or (op in ("divide", "power") and (x.dtype.is_floating_point or x.dtype.is_complex)):
+            y = _xp.where(mask, y, one)
+        value = _value(op, base, y)
+    x.copy_(_xp.where(mask, value, x))
 
 
 class at:
@@ -43,7 +122,10 @@ class at:
         if not isinstance(x, torch.Tensor) or (xp is not None and xp is not _namespace):
             return getattr(_extra.at(x, idx), op)(y, copy=copy, xp=xp)
         if isinstance(y, torch.Tensor):
-            y = y.to(x.dtype)
+            if y.ndim == 0 and y.device.type == "cpu":
+                y = y.to(dtype=x.dtype, device=x.device, non_blocking=True)
+            else:
+                y = y.to(x.dtype)
         elif op in _OPS:
             # xpx casts scalar min/max operands to x.dtype before comparing;
             # advanced assignments otherwise reject a promoted result.
@@ -59,30 +141,34 @@ class at:
             # return the original view (and preserve identity for copy=False).
             at(_xp._signed_storage(x), idx).set(_xp._signed_storage(y), copy=False)
             return x
+        if isinstance(idx, tuple) and idx:
+            if isinstance(idx[0], torch.Tensor) and idx[0].dtype == torch.bool and all(_full_slice(i) for i in idx[1:]):
+                idx = idx[0]
+            else:
+                view = _scalar_index_view(x, idx)
+                if view is not None:
+                    _index_update(*view, op, y)
+                    return x
         if isinstance(idx, torch.Tensor):
-            scalar = not isinstance(y, torch.Tensor) or y.ndim == 0
-            if idx.dtype == torch.bool:
-                if idx.ndim <= x.ndim and idx.shape == x.shape[:idx.ndim] and scalar:
-                    # A prefix mask selects whole trailing slices. Expand it
-                    # without materializing the data-dependent row indices.
+            if idx.dtype == torch.bool and 0 < idx.ndim <= x.ndim and idx.shape == x.shape[:idx.ndim]:
+                if isinstance(y, torch.Tensor) and y.numel() == 1 and y.ndim <= x.ndim - idx.ndim + 1:
+                    y = y.reshape(())
+                if not isinstance(y, torch.Tensor) or y.ndim == 0:
                     mask = idx.reshape(idx.shape + (1,) * (x.ndim - idx.ndim))
-                    if op == "set" and not isinstance(y, torch.Tensor):
-                        return x.masked_fill_(mask, y)
-                    return x.copy_(_xp.where(mask, y if op == "set" else _value(op, x, y), x))
-            elif idx.dtype in (torch.int32, torch.int64) and idx.ndim <= 1:
-                # Indexing with a 0-D CUDA tensor reads its value on the host.
-                # Use the same device kernels as for a 1-D index instead.
-                i = idx.reshape(-1).to(torch.int64)
-                if op == "set" and not isinstance(y, torch.Tensor):
-                    return x.index_fill_(0, i, y)
-                if idx.ndim == 0 or op == "set":
-                    i = torch.where(i < 0, i + x.shape[0], i)
+                    _masked_update(x, mask, op, y)
+                else:
+                    # Compact once: both validation of the compressed RHS
+                    # shape and arithmetic on selected values use these indices.
+                    indices = idx.nonzero(as_tuple=True)
                     if op == "set":
-                        shape = (i.shape[0], *x.shape[1:])
-                        value = y.expand(shape)
+                        y = y.expand(indices[0].shape[0], *x.shape[idx.ndim:])
                     else:
-                        value = _value(op, x.index_select(0, i).squeeze(0), y).unsqueeze(0)
-                    return x.index_copy_(0, i, value)
+                        y = _value(op, x[indices], y)
+                    x.index_put_(indices, y)
+                return x
+            if _index_tensor(idx) and (idx.ndim == 0 or (idx.ndim == 1 and op == "set")):
+                _index_update(x, 0, idx, op, y)
+                return x
         if op == "set":
             # Scalar assignment to a basic slice uses fill_. Advanced indices
             # require one device scalar; ordinary torch assignment would copy
