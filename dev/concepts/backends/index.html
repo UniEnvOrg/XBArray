@@ -620,6 +620,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pytorch-extras-in-cuda-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch extras in CUDA graphs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#updating-arrays-without-in-place-writes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1913,6 +1924,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pytorch-extras-in-cuda-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyTorch extras in CUDA graphs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#updating-arrays-without-in-place-writes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2169,6 +2191,34 @@ classes for code written before version 0.0.1a9. New code should import from
 <code>xbarray.backends.*</code>. The PyTorch class was renamed from <code>PytorchComputeBackend</code>
 to <code>PyTorchComputeBackend</code> in 0.0.1a14.</p>
 </div>
+<h2 id="pytorch-extras-in-cuda-graphs">PyTorch extras in CUDA graphs<a class="headerlink" href="#pytorch-extras-in-cuda-graphs" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>at</code> handles scalar updates through full or prefix masks, basic slices, and
+  integer tensor indices without reading the indices on the CPU, including a
+  scalar tensor index in a basic slice tuple. A compressed right-hand side
+  (<code>at(x)[mask].set(values)</code> with one value per selected row) uses one mask
+  compaction for both read and write. Its single host wait preserves validation
+  of the RHS shape. For fixed-shape replacement use <code>where(mask, values, x)</code>.</li>
+<li><code>apply_where</code> evaluates <strong>both</strong> elementwise functions on the full broadcast
+  inputs, then selects the output. Do not use it with branch functions that
+  perform side effects, depend on seeing only the selected subset, or fail on
+  inputs from the other branch. An undefined derivative in the unselected
+  branch can produce a NaN gradient even if the selected value is finite.</li>
+<li><code>nunique</code> returns a count without reading an output size on the host.
+  <code>setdiff1d</code> and <code>union1d</code> return variable-length arrays and still synchronize
+  to allocate the exact result. <code>abbreviate_array</code> also reads array values on
+  the host; moving it into a graph would change its return contract.</li>
+<li><code>cov</code> keeps XBArray's existing double-precision computation and result
+  (<code>float64</code>, or <code>complex128</code> for complex inputs). This differs from native
+  <code>torch.cov</code>, which may keep a narrower dtype and round intermediate weights.
+  Invalid weights or nonpositive degrees of freedom can produce non-finite
+  values without an eager validation error or degrees-of-freedom warning.</li>
+<li>Bounded <code>random_uniform</code> computes the upper clipping bound on the CPU without
+  reading the device. Fixed-seed results and generator state are unchanged.
+  CUDA graph capture/replay works with the generator registered on PyTorch
+  versions that require registration; passing an explicit <code>torch.Generator</code>
+  is not supported by <code>torch.compile</code> fullgraph.</li>
+</ul>
 <h2 id="updating-arrays-without-in-place-writes">Updating arrays without in-place writes<a class="headerlink" href="#updating-arrays-without-in-place-writes" title="Permanent link">&para;</a></h2>
 <p>JAX arrays are immutable, so <code>x[i] = v</code> fails on the JAX backend. Use <code>at</code> from
 array-api-extra. By default it may write into <code>x</code> (NumPy, PyTorch) or return a new
