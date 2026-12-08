@@ -279,7 +279,6 @@
     "identity",
     "iinfo",
     "imag",
-    "in1d",
     "index_exp",
     "indices",
     "inexact",
@@ -485,7 +484,6 @@
     "roots",
     "rot90",
     "round",
-    "row_stack",
     "s_",
     "save",
     "savetxt",
@@ -544,7 +542,6 @@
     "trace",
     "transpose",
     "trapezoid",
-    "trapz",
     "tri",
     "tril",
     "tril_indices",
@@ -2266,5 +2263,13 @@
       "typing",
       "typing_extensions"
     ]
+  },
+  "numpy_native": {
+    "2.3": [
+      "in1d",
+      "row_stack",
+      "trapz"
+    ],
+    "2.5": []
   }
 }

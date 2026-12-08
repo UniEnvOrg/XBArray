@@ -44,7 +44,7 @@ reference in the same cell. A subprocess crash or lost test coverage is not an
 xfail. On JAX CUDA only, the native-crashing `test_from_dlpack` is skipped in both
 runs; other DLPack cases still run.
 
-`api-v1.1.0.json` was captured with `dir()` from `v1.1.0` against NumPy 2.3.5,
+`api-v1.1.0.json` was captured with `dir()` from `v1.1.0` against NumPy 2.3.5/2.5.5,
 JAX 0.12.1, Torch 2.11.0+cu130 and Torch 2.14.1+cu130. The pytest namespace and
 lazy-backend files check those names, the protocol member surface, and the
 absence of `array_api_compat.torch` in a fresh XBArray Torch import.

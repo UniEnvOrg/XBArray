@@ -111,12 +111,12 @@ def test_complete_for_declared_2025_12_namespaces(backend):
     old = json.loads(snapshots.read_text())
     name = backend.simplified_name
     expected = set(old[name])
-    if name == "pytorch":
-        import torch
-
-        version = ".".join(torch.__version__.split(".")[:2])
-        expected.update(old["pytorch_native"].get(version, ()))
-    assert not (expected - set(dir(backend)))
+    if f"{name}_native" in old:
+        framework = importlib.import_module("torch" if name == "pytorch" else name)
+        version = ".".join(framework.__version__.split(".")[:2])
+        expected.update(old[f"{name}_native"].get(version, ()))
+    missing = sorted(expected - set(dir(backend)))
+    assert not missing, f"{name} removed v1.1.0 names: {missing}"
 
 
 def test_completeness_detects_missing_names():
