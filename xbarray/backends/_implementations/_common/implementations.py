@@ -28,7 +28,7 @@ def get_abbreviate_array_function(
         idx = backend.zeros(1, dtype=default_integer_dtype, device=array_api_compat.device(abbr_array))
         for dim_i in range(len(array.shape)):
             first_elem = backend.take(abbr_array, idx, axis=dim_i)
-            if backend.all(abbr_array == first_elem):
+            if backend.all(backend.equal(abbr_array, first_elem)):
                 abbr_array = first_elem
             else:
                 continue

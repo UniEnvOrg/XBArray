@@ -16,6 +16,8 @@ __all__ = [
 
 def _as_shape(shape : Union[int, Tuple[int, ...]]) -> Tuple[int, ...]:
     """Normalise an int (incl. numpy integers) or a sequence of ints to a tuple of Python ints."""
+    if isinstance(shape, tuple):
+        return tuple(operator.index(dim) for dim in shape)
     try:
         return (operator.index(shape),)
     except TypeError:

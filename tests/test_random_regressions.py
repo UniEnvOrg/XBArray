@@ -76,6 +76,21 @@ def test_torch_generator_device_is_the_default_device():
     assert x.device.type == "cuda"
     rng, x = B.random.random_permutation(4, rng=rng)
     assert x.device.type == "cuda"
+    # Compare the bounded sampler and the next generator state to the old
+    # CUDA nextafter path, then run the new path with synchronization forbidden.
+    rng = B.random.random_number_generator(123, device="cuda")
+    ref = B.random.random_number_generator(123, device="cuda")
+    expected = torch.rand(1024, dtype=torch.float16, device="cuda", generator=ref) + 100
+    high, low = (torch.tensor(v, dtype=expected.dtype, device="cuda") for v in (101., 100.))
+    expected = torch.minimum(expected, torch.nextafter(high, low))
+    mode = torch.cuda.get_sync_debug_mode()
+    try:
+        torch.cuda.set_sync_debug_mode("error")
+        _, got = B.random.random_uniform(1024, rng=rng, low=100., high=101., dtype=expected.dtype)
+    finally:
+        torch.cuda.set_sync_debug_mode(mode)
+    torch.testing.assert_close(got, expected, atol=0, rtol=0)
+    assert torch.equal(rng.get_state(), ref.get_state())
 
 
 def test_jax_generator_device():

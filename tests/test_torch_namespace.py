@@ -173,8 +173,12 @@ def test_vecdot_integer_dtype_and_broadcast(torch_namespaces, device):
 
 
 @pytest.mark.cuda
-@pytest.mark.parametrize("op", ["asarray", "clip", "sign", "isin", "searchsorted", "vecdot", "nonzero", "repeat", "unsigned_lt", "complex_sign"])
-def test_w4_cuda_graph_gates(torch_namespaces, op):
+@pytest.mark.parametrize("op", [
+    "asarray", "clip", "sign", "isin", "searchsorted", "vecdot", "nonzero", "repeat", "unsigned_lt", "complex_sign",
+    "at_boolean_prefix", "at_tensor_index", "at_min_slice", "apply_where", "nunique", "tril_indices",
+    "isclose", "pad", "cov", "nanmax", "pad_dim",
+])
+def test_fixed_shape_cuda_graph_gates(torch_namespaces, op):
     torch, xp, _ = torch_namespaces
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
@@ -191,6 +195,17 @@ def test_w4_cuda_graph_gates(torch_namespaces, op):
         "nonzero": lambda x, y: xp.nonzero(x, size=5, fill_value=-2),
         "repeat": lambda x, y: xp.repeat(x.to(torch.uint64), y[0, :2], axis=0, output_size=3),
         "complex_sign": lambda x, y: xp.sign(torch.complex(x.float() / y[0, 0], y.float() / x.float())),
+        "at_boolean_prefix": lambda x, y: xp.at(x)[x[:, 0] == 0].set(4, copy=True),
+        "at_tensor_index": lambda x, y: xp.at(x, -y[0, 0]).add(3, copy=True),
+        "at_min_slice": lambda x, y: xp.at(x)[:, 1:].min(2.5, copy=True),
+        "apply_where": lambda x, y: xp.apply_where(x > 0, (x, y), lambda a, b: a + b, fill_value=y),
+        "nunique": lambda x, y: xp.nunique(x),
+        "tril_indices": lambda x, y: xp.tril_indices(3, m=7, offset=-1, device=x.device),
+        "isclose": lambda x, y: xp.isclose(x.to(torch.float32), 1.5),
+        "pad": lambda x, y: xp.pad(x, ((1, 1), (2, 1))),
+        "cov": lambda x, y: xp.cov(x.to(torch.float32), aweights=y[0].to(torch.float32)),
+        "nanmax": lambda x, y: xp.nanmax(torch.where(x > 0, x.to(torch.float32), torch.nan), axis=0),
+        "pad_dim": lambda x, y: xp.pad_dim(x, -1, 5),
     }
     call = fns[op]
     expected = call(x, y)

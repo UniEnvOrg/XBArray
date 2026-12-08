@@ -18,7 +18,11 @@ def bind_extras(namespace, xp):
         helper = getattr(array_api_extra, name)
         # `at` already infers the namespace. Older namespaces also use the
         # array-independent broadcast_shapes fallback if they lack that name.
-        namespace[name] = helper if name in {"at", "broadcast_shapes"} else partial(helper, xp=xp)
+        if name == "default_dtype":
+            # This helper takes its namespace as the first positional argument.
+            namespace[name] = partial(helper, xp)
+        else:
+            namespace[name] = helper if name in {"at", "broadcast_shapes"} else partial(helper, xp=xp)
         namespace["api_name"] = name  # Retain the name exported by the old module-level loops.
 
 

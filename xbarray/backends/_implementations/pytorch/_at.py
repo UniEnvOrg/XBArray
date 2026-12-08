@@ -4,12 +4,20 @@ from operator import iadd, imul, ipow, isub, itruediv
 import array_api_extra as _extra
 import torch
 
-from . import _aliases as _xp
+from . import _aliases as _xp, compat_module as _namespace
 
 _UNSET = object()
 _INPLACE = {"add": iadd, "subtract": isub, "multiply": imul, "divide": itruediv, "power": ipow}
-_OPS = {"add": _xp.add, "subtract": _xp.subtract, "multiply": _xp.multiply,
-        "divide": _xp.divide, "power": _xp.pow, "min": _xp.minimum, "max": _xp.maximum}
+_OPS = {"min": _xp.minimum, "max": _xp.maximum}
+
+
+def _value(op, x, y):
+    if op in _INPLACE:
+        # In-place arithmetic rejects unsafe coercions (e.g. int += float).
+        # Compute on a temporary to preserve those rules, including when
+        # where evaluates unselected elements.
+        return _INPLACE[op](x.clone(), y)
+    return _OPS[op](x, y).to(x.dtype)
 
 
 class at:
@@ -32,21 +40,39 @@ class at:
             raise ValueError("Index has not been set")
         if copy not in (None, True, False):
             raise ValueError("copy must be True, False, or None")
-        if not isinstance(x, torch.Tensor):
+        if not isinstance(x, torch.Tensor) or (xp is not None and xp is not _namespace):
             return getattr(_extra.at(x, idx), op)(y, copy=copy, xp=xp)
         if isinstance(y, torch.Tensor):
             y = y.to(x.dtype)
+        elif op in _OPS:
+            # xpx casts scalar min/max operands to x.dtype before comparing;
+            # advanced assignments otherwise reject a promoted result.
+            y = _xp._fill_scalar(y, x.dtype, x.device)
         if copy:
             x = x.clone()
         if isinstance(idx, torch.Tensor):
-            if idx.dtype == torch.bool and idx.shape == x.shape and (not isinstance(y, torch.Tensor) or y.ndim == 0):
-                if op == "set":
-                    return x.masked_fill_(idx, y) if not isinstance(y, torch.Tensor) else x.copy_(_xp.where(idx, y, x))
-                if op == "divide" and not (x.dtype.is_floating_point or x.dtype.is_complex):
-                    raise RuntimeError("in-place division requires a floating or complex dtype")
-                return x.copy_(_xp.where(idx, _OPS[op](x, y), x))
-            if idx.ndim == 1 and idx.dtype in (torch.int32, torch.int64) and op == "set" and not isinstance(y, torch.Tensor):
-                return x.index_fill_(0, idx.to(torch.int64), y)
+            scalar = not isinstance(y, torch.Tensor) or y.ndim == 0
+            if idx.dtype == torch.bool:
+                if idx.ndim <= x.ndim and idx.shape == x.shape[:idx.ndim] and scalar:
+                    # A prefix mask selects whole trailing slices. Expand it
+                    # without materializing the data-dependent row indices.
+                    mask = idx.reshape(idx.shape + (1,) * (x.ndim - idx.ndim))
+                    if op == "set" and not isinstance(y, torch.Tensor):
+                        return x.masked_fill_(mask, y)
+                    return x.copy_(_xp.where(mask, y if op == "set" else _value(op, x, y), x))
+            elif idx.dtype in (torch.int32, torch.int64) and idx.ndim <= 1:
+                # Indexing with a 0-D CUDA tensor reads its value on the host.
+                # Use the same device kernels as for a 1-D index instead.
+                i = idx.reshape(-1).to(torch.int64)
+                if op == "set" and not isinstance(y, torch.Tensor):
+                    return x.index_fill_(0, i, y)
+                if idx.ndim == 0:
+                    i = torch.where(i < 0, i + x.shape[0], i)
+                    if op == "set":
+                        value = y.expand(x.shape[1:])
+                    else:
+                        value = _value(op, x.index_select(0, i).squeeze(0), y)
+                    return x.index_copy_(0, i, value.unsqueeze(0))
         if op == "set":
             # Scalar assignment to a basic slice uses fill_. Advanced indices
             # require one device scalar; ordinary torch assignment would copy
@@ -61,8 +87,7 @@ class at:
             x[idx] = y
         else:
             selected = x[idx]
-            f = _INPLACE.get(op, _OPS[op])
-            x[idx] = f(selected, y)
+            x[idx] = _INPLACE[op](selected, y) if op in _INPLACE else _OPS[op](selected, y)
         return x
 
     def set(self, value, /, copy=None, xp=None):
