@@ -1,0 +1,179 @@
+# torch: exact node IDs at the Array API suite commit in official.py.
+# Each failure must reproduce against the reference in the same run.
+
+# Native Tensor indexing/mutation does not implement all unsigned/mixed array index combinations.
+array_api_tests/test_array_object.py::test_getitem
+array_api_tests/test_array_object.py::test_getitem_masking
+array_api_tests/test_array_object.py::test_setitem
+
+# Torch CUDA device/stream handling rejects the suite’s Tensor DLPack combinations.
+array_api_tests/test_dlpack.py::test_dunder_dlpack
+
+# torch.Tensor does not implement the array-object __array_namespace__ / to_device methods.
+array_api_tests/test_has_names.py::test_has_names[array_method-__array_namespace__]
+array_api_tests/test_has_names.py::test_has_names[array_method-to_device]
+
+# Torch linalg, matmul and related kernels lack standard wider-unsigned operations or promotion; QR may overflow on extreme inputs.
+array_api_tests/test_linalg.py::test_cross
+array_api_tests/test_linalg.py::test_linalg_matmul
+array_api_tests/test_linalg.py::test_linalg_tensordot
+array_api_tests/test_linalg.py::test_matmul
+array_api_tests/test_linalg.py::test_outer
+array_api_tests/test_linalg.py::test_qr
+array_api_tests/test_linalg.py::test_tensordot
+
+# Torch cat/stack call native promotion, which rejects mixed uint16/uint32/uint64 pairs.
+array_api_tests/test_manipulation_functions.py::test_concat
+array_api_tests/test_manipulation_functions.py::test_stack
+
+# Torch arithmetic or indexing kernels lack wider unsigned dtypes; raw Tensor dunders also retain native promotion and scalar overflow semantics.
+array_api_tests/test_operators_and_elementwise_functions.py::test_add[__add__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_add[__add__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_add[__iadd__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_add[__iadd__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_add[add(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_and[__and__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_and[__and__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_and[__iand__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_and[__iand__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_and[bitwise_and(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_invert[__invert__]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_invert[bitwise_invert]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_left_shift[__ilshift__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_left_shift[__ilshift__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_left_shift[__lshift__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_left_shift[__lshift__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_left_shift[bitwise_left_shift(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_or[__ior__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_or[__ior__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_or[__or__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_or[__or__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_or[bitwise_or(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_right_shift[__irshift__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_right_shift[__irshift__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_right_shift[__rshift__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_right_shift[__rshift__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_right_shift[bitwise_right_shift(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_xor[__ixor__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_xor[__ixor__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_xor[__xor__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_xor[__xor__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_bitwise_xor[bitwise_xor(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_divide[__truediv__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_equal[__eq__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_floor_divide[__floordiv__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_floor_divide[__floordiv__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_floor_divide[__ifloordiv__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_floor_divide[__ifloordiv__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_floor_divide[floor_divide(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_greater[__gt__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_greater[__gt__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_greater_equal[__ge__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_greater_equal[__ge__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_less[__lt__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_less[__lt__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_less_equal[__le__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_less_equal[__le__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_multiply[__imul__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_multiply[__imul__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_multiply[__mul__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_multiply[__mul__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_multiply[multiply(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_not_equal[__ne__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_pow[__ipow__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_pow[__ipow__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_pow[__pow__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_pow[__pow__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_pow[pow(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__radd__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__radd__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__radd__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rand__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rand__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rand__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rfloordiv__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rfloordiv__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rfloordiv__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rlshift__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rlshift__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rlshift__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmod__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmod__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmod__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmul__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmul__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rmul__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__ror__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__ror__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__ror__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rpow__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rpow__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rpow__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rrshift__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rrshift__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rrshift__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rsub__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rsub__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rsub__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rxor__-uint16]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rxor__-uint32]
+array_api_tests/test_operators_and_elementwise_functions.py::test_reflected_scalar_operator[__rxor__-uint64]
+array_api_tests/test_operators_and_elementwise_functions.py::test_subtract[__isub__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_subtract[__isub__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_subtract[__sub__(x, s)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_subtract[__sub__(x1, x2)]
+array_api_tests/test_operators_and_elementwise_functions.py::test_subtract[subtract(x1, x2)]
+
+# Torch searchsorted delegates mixed input ordering and dtype promotion to native kernels.
+array_api_tests/test_searching_functions.py::test_where
+
+# Torch native builtins/signatures still do not expose all prescribed positional-only array object forms.
+array_api_tests/test_signatures.py::test_array_method_signature[__array_namespace__]
+array_api_tests/test_signatures.py::test_array_method_signature[to_device]
+
+# Torch native tensor or aliased elementwise kernels: signed zeros, complex branch cuts, and infinities.
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[__mod__(x1_i is +0 and x2_i < 0) -> -0]
+array_api_tests/test_special_cases.py::test_binary[__mod__(x1_i is -0 and x2_i > 0) -> +0]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[remainder(x1_i is +0 and x2_i < 0) -> -0]
+array_api_tests/test_special_cases.py::test_binary[remainder(x1_i is -0 and x2_i > 0) -> +0]
+
+# In-place array dunders use the same native signed-zero and infinite-operand kernels.
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_iop[__imod__(x1_i is +0 and x2_i < 0) -> -0]
+array_api_tests/test_special_cases.py::test_iop[__imod__(x1_i is -0 and x2_i > 0) -> +0]
+
+# Torch native elementary kernels: signed zeros and non-finite complex/real results.
+array_api_tests/test_special_cases.py::test_unary[acos((real(x_i) is +0 or real(x_i) == -0) and imag(x_i) is +0) -> \u03c0/2 - 0j]
+array_api_tests/test_special_cases.py::test_unary[acosh(real(x_i) is +0 and imag(x_i) is NaN) -> NaN \xb1 \u03c0j/2]
+array_api_tests/test_special_cases.py::test_unary[expm1((real(x_i) is +0 or real(x_i) == -0) and imag(x_i) is +0) -> 0 + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is +0) -> +infinity + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is +infinity) -> infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is NaN) -> infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is +infinity) -> -1 + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is NaN) -> -1 + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is NaN and imag(x_i) is +0) -> NaN + 0j]
+array_api_tests/test_special_cases.py::test_unary[log1p((real(x_i) is +infinity or real(x_i) == -infinity) and imag(x_i) is NaN) -> +infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[log1p(real(x_i) is NaN and imag(x_i) is +infinity) -> +infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is +infinity) -> +0 + NaN j]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is NaN) -> +0 + NaN j]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +infinity and isfinite(imag(x_i)) and imag(x_i) > 0) -> 1 + 0j]
+
+# Torch boolean reductions/sums differ on edge cases in native kernel semantics.
+array_api_tests/test_utility_functions.py::test_diff

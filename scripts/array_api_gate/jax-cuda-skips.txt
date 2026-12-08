@@ -1,0 +1,3 @@
+# JAX 0.12.1 CUDA native DLPack consumer aborts on a valid capsule from the
+# official fixture. Reproduces directly through jax.numpy (CPU is unaffected).
+array_api_tests/test_dlpack.py::test_from_dlpack

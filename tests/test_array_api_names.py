@@ -1,4 +1,6 @@
 import importlib
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -104,6 +106,17 @@ def test_complete_for_declared_2025_12_namespaces(backend):
     assert isinstance(backend.meshgrid(x, x, indexing="ij"), tuple)
     assert isinstance(backend.broadcast_arrays(x, x), tuple)
     assert isinstance(backend.__array_namespace_info__().devices(), tuple)
+
+    snapshots = Path(__file__).resolve().parents[1] / "scripts/array_api_gate/api-v1.1.0.json"
+    old = json.loads(snapshots.read_text())
+    name = backend.simplified_name
+    expected = set(old[name])
+    if name == "pytorch":
+        import torch
+
+        version = ".".join(torch.__version__.split(".")[:2])
+        expected.update(old["pytorch_native"].get(version, ()))
+    assert not (expected - set(dir(backend)))
 
 
 def test_completeness_detects_missing_names():
